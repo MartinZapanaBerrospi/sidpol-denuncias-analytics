@@ -2,12 +2,12 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.12.0/schema.json",
   "name": "kpi_tasa_nacional",
   "position": {
-    "x": 600,
-    "y": 88,
-    "z": 4000,
+    "x": 640,
+    "y": 72,
+    "z": 5000,
     "height": 92,
-    "width": 208,
-    "tabOrder": 4000
+    "width": 300,
+    "tabOrder": 5000
   },
   "visual": {
     "visualType": "card",
@@ -40,18 +40,7 @@
             "fontSize": {
               "expr": {
                 "Literal": {
-                  "Value": "22D"
-                }
-              }
-            },
-            "color": {
-              "solid": {
-                "color": {
-                  "expr": {
-                    "Literal": {
-                      "Value": "'#1f5f99'"
-                    }
-                  }
+                  "Value": "24D"
                 }
               }
             },
@@ -66,6 +55,17 @@
               "expr": {
                 "Literal": {
                   "Value": "1D"
+                }
+              }
+            },
+            "color": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#1b1f24'"
+                    }
+                  }
                 }
               }
             }

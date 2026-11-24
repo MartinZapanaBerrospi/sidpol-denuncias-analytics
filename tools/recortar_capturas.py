@@ -16,7 +16,8 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 PAGE_BACKGROUND = np.array([244, 245, 247])     # "page" en el tema Sidpol.json
 BOTTOM_TRIM = 12                                  # píxeles
-NAMES = ["01_resumen", "02_modalidades", "03_territorio", "04_distritos", "05_alertas", "06_calendario", "07_notas"]
+NAMES = ["01_resumen", "02_modalidades", "03_territorio", "04_alertas", "05_distritos", "06_saltos", "07_calendario",
+         "08_sobre_los_datos"]
 
 
 def canvas_box(image: Image.Image) -> tuple[int, int, int, int]:

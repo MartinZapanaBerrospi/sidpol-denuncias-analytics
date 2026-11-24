@@ -48,6 +48,8 @@ THEME = {
             "title": [{"fontSize": 11, "fontColor": {"solid": {"color": "#1b1f24"}}}],
         }},
         "page": {"*": {"background": [{"color": {"solid": {"color": "#f4f5f7"}}, "transparency": 0}]}},
+        # Líneas rectas en todo el informe: el tema base de Desktop las suaviza.
+        "lineChart": {"*": {"lineStyles": [{"lineChartType": "linear"}]}},
     },
 }
 
@@ -71,7 +73,7 @@ def main() -> None:
         "$schema": "https://developer.microsoft.com/json-schemas/fabric/pbip/pbipProperties/1.0.0/schema.json",
         "version": "1.0",
         "artifacts": [{"report": {"path": f"{NAME}.Report"}}],
-        "settings": {"enableAutoRecovery": True},
+        "settings": {"enableAutoRecovery": False},
     })
     write_json(REPORT / ".platform", {
         "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
@@ -130,6 +132,7 @@ def main() -> None:
             "displayOption": "FitToPage",
             "height": 720,
             "width": 1280,
+            **({"visibility": "HiddenInViewMode"} if page.get("hidden") else {}),
             **({"visualInteractions": page["interactions"]} if page.get("interactions") else {}),
         })
         for z, visual in enumerate(page.get("visuals", [])):
@@ -142,7 +145,8 @@ def main() -> None:
         "activePageName": order[0],
     })
     n_visuals = sum(len(p.get("visuals", [])) for p in PAGES)
-    print(f"Informe: {len(PAGES)} páginas, {n_visuals} visuales -> {REPORT.relative_to(ROOT)}")
+    hidden = sum(1 for p in PAGES if p.get("hidden"))
+    print(f"Informe: {len(PAGES)} páginas ({hidden} ocultas), {n_visuals} visuales -> {REPORT.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

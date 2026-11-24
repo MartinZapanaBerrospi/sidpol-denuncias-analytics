@@ -2,11 +2,11 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.12.0/schema.json",
   "name": "segmentador_anio",
   "position": {
-    "x": 1060,
-    "y": 12,
+    "x": 980,
+    "y": 6,
     "z": 3000,
-    "height": 64,
-    "width": 200,
+    "height": 58,
+    "width": 150,
     "tabOrder": 3000
   },
   "visual": {
@@ -81,7 +81,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Año (vacío = todos)'"
+                  "Value": "'Año'"
                 }
               }
             }

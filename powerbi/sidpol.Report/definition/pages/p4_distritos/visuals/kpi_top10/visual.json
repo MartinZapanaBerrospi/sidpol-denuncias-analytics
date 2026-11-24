@@ -3,11 +3,11 @@
   "name": "kpi_top10",
   "position": {
     "x": 24,
-    "y": 88,
-    "z": 4000,
+    "y": 72,
+    "z": 5000,
     "height": 92,
     "width": 296,
-    "tabOrder": 4000
+    "tabOrder": 5000
   },
   "visual": {
     "visualType": "card",
@@ -44,17 +44,6 @@
                 }
               }
             },
-            "color": {
-              "solid": {
-                "color": {
-                  "expr": {
-                    "Literal": {
-                      "Value": "'#1f5f99'"
-                    }
-                  }
-                }
-              }
-            },
             "fontFamily": {
               "expr": {
                 "Literal": {
@@ -66,6 +55,17 @@
               "expr": {
                 "Literal": {
                   "Value": "1D"
+                }
+              }
+            },
+            "color": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#1b1f24'"
+                    }
+                  }
                 }
               }
             }

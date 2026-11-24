@@ -2,12 +2,12 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.12.0/schema.json",
   "name": "tabla_alertas",
   "position": {
-    "x": 24,
-    "y": 196,
-    "z": 5000,
-    "height": 486,
-    "width": 808,
-    "tabOrder": 5000
+    "x": 336,
+    "y": 72,
+    "z": 4000,
+    "height": 266,
+    "width": 920,
+    "tabOrder": 4000
   },
   "visual": {
     "visualType": "tableEx",
@@ -35,21 +35,6 @@
                 "Column": {
                   "Expression": {
                     "SourceRef": {
-                      "Entity": "dim_distrito"
-                    }
-                  },
-                  "Property": "departamento"
-                }
-              },
-              "queryRef": "dim_distrito.departamento",
-              "nativeQueryRef": "departamento",
-              "displayName": "Departamento"
-            },
-            {
-              "field": {
-                "Column": {
-                  "Expression": {
-                    "SourceRef": {
                       "Entity": "dim_modalidad"
                     }
                   },
@@ -68,27 +53,12 @@
                       "Entity": "_Medidas"
                     }
                   },
-                  "Property": "Estado de alerta"
-                }
-              },
-              "queryRef": "_Medidas.Estado de alerta",
-              "nativeQueryRef": "Estado de alerta",
-              "displayName": "Estado"
-            },
-            {
-              "field": {
-                "Measure": {
-                  "Expression": {
-                    "SourceRef": {
-                      "Entity": "_Medidas"
-                    }
-                  },
                   "Property": "Denuncias 12 m previos"
                 }
               },
               "queryRef": "_Medidas.Denuncias 12 m previos",
               "nativeQueryRef": "Denuncias 12 m previos",
-              "displayName": "12 meses previos"
+              "displayName": "Antes (12 meses)"
             },
             {
               "field": {
@@ -103,7 +73,7 @@
               },
               "queryRef": "_Medidas.Denuncias últimos 12 m",
               "nativeQueryRef": "Denuncias últimos 12 m",
-              "displayName": "Últimos 12 meses"
+              "displayName": "Ahora (12 meses)"
             },
             {
               "field": {
@@ -128,27 +98,12 @@
                       "Entity": "_Medidas"
                     }
                   },
-                  "Property": "Cambio nacional de la modalidad"
+                  "Property": "Nivel de alerta"
                 }
               },
-              "queryRef": "_Medidas.Cambio nacional de la modalidad",
-              "nativeQueryRef": "Cambio nacional de la modalidad",
-              "displayName": "Cambio del país"
-            },
-            {
-              "field": {
-                "Measure": {
-                  "Expression": {
-                    "SourceRef": {
-                      "Entity": "_Medidas"
-                    }
-                  },
-                  "Property": "Puntaje z"
-                }
-              },
-              "queryRef": "_Medidas.Puntaje z",
-              "nativeQueryRef": "Puntaje z",
-              "displayName": "Puntaje z"
+              "queryRef": "_Medidas.Nivel de alerta",
+              "nativeQueryRef": "Nivel de alerta",
+              "displayName": "Nivel de alerta"
             }
           ]
         }
@@ -163,7 +118,7 @@
                     "Entity": "_Medidas"
                   }
                 },
-                "Property": "Puntaje z"
+                "Property": "Nivel de alerta"
               }
             },
             "direction": "Descending"
@@ -178,7 +133,7 @@
             "fontSize": {
               "expr": {
                 "Literal": {
-                  "Value": "9D"
+                  "Value": "10D"
                 }
               }
             },
@@ -209,7 +164,7 @@
             "fontSize": {
               "expr": {
                 "Literal": {
-                  "Value": "9D"
+                  "Value": "10D"
                 }
               }
             },
@@ -217,6 +172,114 @@
               "expr": {
                 "Literal": {
                   "Value": "false"
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "backColor": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "FillRule": {
+                      "Input": {
+                        "Measure": {
+                          "Expression": {
+                            "SourceRef": {
+                              "Entity": "_Medidas"
+                            }
+                          },
+                          "Property": "Nivel de alerta"
+                        }
+                      },
+                      "FillRule": {
+                        "linearGradient2": {
+                          "min": {
+                            "color": {
+                              "Literal": {
+                                "Value": "'#f6d5d1'"
+                              }
+                            }
+                          },
+                          "max": {
+                            "color": {
+                              "Literal": {
+                                "Value": "'#d9776c'"
+                              }
+                            }
+                          },
+                          "nullColoringStrategy": {
+                            "strategy": {
+                              "Literal": {
+                                "Value": "'asZero'"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "fontColor": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#1b1f24'"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "selector": {
+            "data": [
+              {
+                "dataViewWildcard": {
+                  "matchingOption": 1
+                }
+              }
+            ],
+            "metadata": "_Medidas.Nivel de alerta"
+          }
+        },
+        {
+          "properties": {
+            "fontColor": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#b8433a'"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "selector": {
+            "data": [
+              {
+                "dataViewWildcard": {
+                  "matchingOption": 1
+                }
+              }
+            ],
+            "metadata": "_Medidas.Cambio 12 meses"
+          }
+        }
+      ],
+      "grid": [
+        {
+          "properties": {
+            "rowPadding": {
+              "expr": {
+                "Literal": {
+                  "Value": "6D"
                 }
               }
             }
@@ -242,7 +305,7 @@
             "value": {
               "expr": {
                 "Literal": {
-                  "Value": "115D"
+                  "Value": "170D"
                 }
               }
             }
@@ -256,21 +319,7 @@
             "value": {
               "expr": {
                 "Literal": {
-                  "Value": "100D"
-                }
-              }
-            }
-          },
-          "selector": {
-            "metadata": "dim_distrito.departamento"
-          }
-        },
-        {
-          "properties": {
-            "value": {
-              "expr": {
-                "Literal": {
-                  "Value": "120D"
+                  "Value": "270D"
                 }
               }
             }
@@ -284,21 +333,7 @@
             "value": {
               "expr": {
                 "Literal": {
-                  "Value": "70D"
-                }
-              }
-            }
-          },
-          "selector": {
-            "metadata": "_Medidas.Estado de alerta"
-          }
-        },
-        {
-          "properties": {
-            "value": {
-              "expr": {
-                "Literal": {
-                  "Value": "62D"
+                  "Value": "120D"
                 }
               }
             }
@@ -312,7 +347,7 @@
             "value": {
               "expr": {
                 "Literal": {
-                  "Value": "62D"
+                  "Value": "120D"
                 }
               }
             }
@@ -326,7 +361,7 @@
             "value": {
               "expr": {
                 "Literal": {
-                  "Value": "58D"
+                  "Value": "90D"
                 }
               }
             }
@@ -340,27 +375,13 @@
             "value": {
               "expr": {
                 "Literal": {
-                  "Value": "62D"
+                  "Value": "110D"
                 }
               }
             }
           },
           "selector": {
-            "metadata": "_Medidas.Cambio nacional de la modalidad"
-          }
-        },
-        {
-          "properties": {
-            "value": {
-              "expr": {
-                "Literal": {
-                  "Value": "52D"
-                }
-              }
-            }
-          },
-          "selector": {
-            "metadata": "_Medidas.Puntaje z"
+            "metadata": "_Medidas.Nivel de alerta"
           }
         }
       ]
@@ -449,7 +470,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Distritos por puntaje de alerta (de mayor a menor; elija una fila)'"
+                  "Value": "'Los 5 casos en alerta: elija uno para ver su serie'"
                 }
               }
             },
@@ -489,5 +510,62 @@
         }
       ]
     }
+  },
+  "filterConfig": {
+    "filters": [
+      {
+        "name": "solo_en_alerta",
+        "field": {
+          "Column": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "fact_alerta_distrito"
+              }
+            },
+            "Property": "en_alerta"
+          }
+        },
+        "type": "Categorical",
+        "filter": {
+          "Version": 2,
+          "From": [
+            {
+              "Name": "t",
+              "Entity": "fact_alerta_distrito",
+              "Type": 0
+            }
+          ],
+          "Where": [
+            {
+              "Condition": {
+                "In": {
+                  "Expressions": [
+                    {
+                      "Column": {
+                        "Expression": {
+                          "SourceRef": {
+                            "Source": "t"
+                          }
+                        },
+                        "Property": "en_alerta"
+                      }
+                    }
+                  ],
+                  "Values": [
+                    [
+                      {
+                        "Literal": {
+                          "Value": "1L"
+                        }
+                      }
+                    ]
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
   }
 }

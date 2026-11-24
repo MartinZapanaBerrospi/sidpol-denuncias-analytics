@@ -59,14 +59,16 @@ habitante se anualiza.
 
 ## El tablero
 
-Siete páginas, una por pregunta: el título es la pregunta, el subtítulo es la respuesta y debajo hay
-la evidencia, una lectura para gerencia y la fuente.
+Pensado para presentarlo en voz alta a gerencia: el título de cada página es su conclusión, casi
+no hay texto y la explicación la da quien presenta. El recorrido tiene cuatro páginas; el detalle
+queda en cuatro páginas ocultas a las que se llega con botones.
 
 | | |
 |---|---|
-| ![Modalidades](docs/img/02_modalidades.png) **2. Modalidades.** Matriz modalidad × año, serie mensual y los 19 saltos de serie. | ![Territorio](docs/img/03_territorio.png) **3. Territorio.** Tasa por 100 mil de los 26 departamentos, con Lima partida en dos. |
-| ![Distritos](docs/img/04_distritos.png) **4. Distritos.** Concentración y tasas con la advertencia del lugar de registro. | ![Alertas](docs/img/05_alertas.png) **5. Alertas.** Los 1 526 casos por puntaje; al elegir uno se ve su serie. |
-| ![Calendario](docs/img/06_calendario.png) **6. Calendario.** Parte del año por mes y la pandemia. | ![Notas](docs/img/07_notas.png) **7. Notas.** Definiciones, fuentes, validaciones y límites. |
+| ![Modalidades](docs/img/02_modalidades.png) **2. Modalidades.** Mapa de calor modalidad × año, cambio desde 2023 y serie mensual de la modalidad elegida. | ![Territorio](docs/img/03_territorio.png) **3. Territorio.** Tasa por 100 mil de los 26 departamentos, con la tasa nacional marcada. |
+| ![Alertas](docs/img/04_alertas.png) **4. Alertas.** Los 5 casos en alerta, con su nivel de alerta; al elegir uno se ve su serie. | ![Distritos](docs/img/05_distritos.png) **Distritos** (oculta, desde Territorio). Los 10 distritos con más denuncias y con mayor tasa. |
+| ![Saltos](docs/img/06_saltos.png) **Saltos de registro** (oculta, desde Modalidades). Los 19 meses con un cambio de más de 20 %. | ![Calendario](docs/img/07_calendario.png) **Calendario** (oculta). Parte del año por mes y la pandemia. |
+| ![Sobre los datos](docs/img/08_sobre_los_datos.png) **Sobre los datos** (oculta, botón ⓘ en cada página). Fuente, fecha de corte y tres advertencias. | Las validaciones y el método están en este README y en `docs/`. |
 
 El detalle de las páginas, el diseño y cómo abrirlo está en [`powerbi/README.md`](powerbi/README.md).
 
@@ -91,7 +93,7 @@ El detalle de las páginas, el diseño y cómo abrirlo está en [`powerbi/README
 | 3. Transformación | raw → staging → modelo en estrella, con linaje y población ajustada a la oficial | [03_transformacion.md](docs/03_transformacion.md) |
 | 4. Modelado | Modelo de Power BI en TMDL con 37 medidas validadas contra Python | [04_modelado.md](docs/04_modelado.md) |
 | 5. Análisis | Respuestas a P1–P5 con cifras y advertencias | [05_analisis.md](docs/05_analisis.md) |
-| 6. Tablero | Informe de 7 páginas en PBIR, generado por script | [powerbi/README.md](powerbi/README.md) |
+| 6. Tablero | Informe de 8 páginas (4 visibles) en PBIR, generado por script | [powerbi/README.md](powerbi/README.md) |
 | 7–8. Hallazgos y pruebas | Este README y 49 pruebas en GitHub Actions | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
 
 **Lo que valida el resultado.**

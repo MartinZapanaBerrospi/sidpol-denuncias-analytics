@@ -79,8 +79,9 @@ flowchart LR
 | Alertas | `Denuncias 12 m previos` | Denuncias de agosto de 2024 a julio de 2025. |
 | Alertas | `Cambio 12 meses` | Variación de los últimos 12 meses frente a los 12 anteriores. |
 | Alertas | `Cambio nacional de la modalidad` | Variación nacional de la modalidad en la misma ventana: lo que cambió el sistema entero. |
-| Alertas | `Estado de alerta` | Marca la fila como En alerta cuando el puntaje z es 3 o más. |
-| Alertas | `Puntaje z` | Cuántas desviaciones robustas se aparta el distrito del cambio típico de su modalidad (3 o más = alerta). |
+| Alertas | `Estado de alerta` | Marca la fila como En alerta cuando el nivel de alerta es 3 o más. |
+| Alertas | `Nivel de alerta` | Puntaje z robusto: cuántas desviaciones se aparta el cambio del distrito del cambio típico de su modalidad (3 o más = alerta). Antes se llamaba `Puntaje z`. |
+| Tablero | 22 medidas de la carpeta `8. Tablero` | Indicadores que no dependen del segmentador (denuncias de 2025, extorsión de 2025, enero–julio de 2026), el texto de comparación de cada tarjeta ("▼ 14,3 % vs 2023, el máximo") y los colores del formato condicional. Se revisaron contra `reports/analisis/cifras_clave.csv` en Power BI Desktop el 2026-11-24: 895 260, 2023, 26 730, 8,7 veces, 494 268, −7,7 %, 11 de 26 departamentos y tasa 2025 −12,5 % frente a 2024 coinciden. |
 | Calendario | `Participación del mes en el año` | Parte de las denuncias del año que cae en el mes. Solo tiene sentido en años completos. |
 | Calendario | `Índice estacional` | Promedio de la parte del año que cae en el mes, de 2018 a 2025 sin 2020 (la pandemia deforma sus meses). Un mes parejo tendría 8,3 %. |
 | Calendario | `Participación del mes (años completos)` | Igual que Participación del mes en el año, pero en blanco para 2026, que aún no termina. |

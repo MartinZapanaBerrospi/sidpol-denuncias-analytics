@@ -88,6 +88,15 @@
           }
         ]
       }
+    },
+    "lineChart": {
+      "*": {
+        "lineStyles": [
+          {
+            "lineChartType": "linear"
+          }
+        ]
+      }
     }
   }
 }

@@ -4,8 +4,9 @@
     "p1_resumen",
     "p2_modalidades",
     "p3_territorio",
-    "p4_distritos",
     "p5_alertas",
+    "p4_distritos",
+    "p2_saltos",
     "p6_calendario",
     "p7_notas"
   ],

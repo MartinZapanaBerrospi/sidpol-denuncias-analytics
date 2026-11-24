@@ -1,5 +1,11 @@
 """Páginas y visuales del informe de Power BI (PBIR), escritos por tools/build_report.py.
 
+Estándar gerencial: el título de cada página es su conclusión (una línea), sin recuadros de texto
+salvo una línea «Acción: …»; los KPI llevan dirección, color y comparación; el detalle técnico va a
+tooltips y a páginas ocultas a las que se llega con botones. Recorrido principal de cuatro páginas
+(Resumen, Modalidades, Territorio, Alertas); Distritos, Saltos, Calendario y «Sobre los datos»
+quedan ocultas.
+
 Lienzo de 1280 × 720 con márgenes de 24 px. Las cifras de los textos salen de
 reports/analisis/cifras_clave.csv (Fase 5): el tablero no repite números escritos a mano.
 """
@@ -12,7 +18,7 @@ KEY = {r["cifra"]: r["valor"] for r in csv.DictReader(
     (ROOT / "reports" / "analisis" / "cifras_clave.csv").open(encoding="utf-8"))}
 
 INK, MUTED, PANEL = "#1b1f24", "#4a5058", "#ffffff"
-ACCENT = "#1f5f99"
+ACCENT, BAD = "#1f5f99", "#b8433a"
 
 
 # ---------------------------------------------------------------------------------------------
@@ -29,19 +35,24 @@ def pct(value, decimals: int = 1) -> str:
     return f"{num(float(value) * 100, decimals)} %"
 
 
-def millions(value, decimals: int = 1) -> str:
-    return f"S/ {num(float(value) / 1e6, decimals)} millones"
-
-
 def k(name: str) -> str:
     return KEY[name]
 
 
-def proper(name: str) -> str:
-    """'SAN JUAN' -> 'San Juan' (artículos y preposiciones en minúscula)."""
-    small = {"de", "del", "la", "las", "el", "los", "y", "e", "en", "para", "por", "a"}
-    words = name.lower().split()
-    return " ".join(w if i and w in small else w.capitalize() for i, w in enumerate(words))
+def f(name: str) -> float:
+    return float(k(name))
+
+
+def n(name: str, decimals: int = 0) -> str:
+    return num(f(name), decimals)
+
+
+def p(name: str, decimals: int = 1) -> str:
+    return pct(f(name), decimals)
+
+
+def p_abs(name: str, decimals: int = 1) -> str:
+    return pct(abs(f(name)), decimals)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -60,26 +71,37 @@ def color(hex_code: str) -> dict:
     return {"solid": {"color": lit(f"'{hex_code}'")}}
 
 
+def measure_expr(name: str) -> dict:
+    return {"Measure": {"Expression": {"SourceRef": {"Entity": "_Medidas"}}, "Property": name}}
+
+
+def measure_color(name: str) -> dict:
+    """Color que devuelve una medida (texto '#rrggbb'): formato condicional por valor de campo."""
+    return {"solid": {"color": {"expr": measure_expr(name)}}}
+
+
 def measure(name: str, display: str | None = None) -> dict:
-    p = {"field": {"Measure": {"Expression": {"SourceRef": {"Entity": "_Medidas"}}, "Property": name}},
-         "queryRef": f"_Medidas.{name}", "nativeQueryRef": name}
+    proj = {"field": measure_expr(name), "queryRef": f"_Medidas.{name}", "nativeQueryRef": name}
     if display:
-        p["displayName"] = display
-    return p
+        proj["displayName"] = display
+    return proj
 
 
 def column(entity: str, prop: str, display: str | None = None, active: bool = False) -> dict:
-    p = {"field": {"Column": {"Expression": {"SourceRef": {"Entity": entity}}, "Property": prop}},
-         "queryRef": f"{entity}.{prop}", "nativeQueryRef": prop}
+    proj = {"field": {"Column": {"Expression": {"SourceRef": {"Entity": entity}}, "Property": prop}},
+            "queryRef": f"{entity}.{prop}", "nativeQueryRef": prop}
     if display:
-        p["displayName"] = display
+        proj["displayName"] = display
     if active:
-        p["active"] = True
-    return p
+        proj["active"] = True
+    return proj
 
 
 def sort_by(projection: dict, direction: str = "Descending") -> dict:
     return {"sort": [{"field": projection["field"], "direction": direction}]}
+
+
+ALL_POINTS = {"data": [{"dataViewWildcard": {"matchingOption": 1}}]}
 
 
 def container(title: str | None = None, background: bool = True) -> dict:
@@ -102,19 +124,70 @@ def position(x, y, w, h) -> dict:
     return {"x": x, "y": y, "z": 0, "height": h, "width": w, "tabOrder": 0}
 
 
-def visual(name: str, pos: dict, body: dict) -> dict:
-    return {
+def visual(name: str, pos: dict, body: dict, filters: list | None = None) -> dict:
+    out = {
         "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.12.0/schema.json",
         "name": name, "position": pos, "visual": body,
     }
+    if filters:
+        out["filterConfig"] = {"filters": filters}
+    return out
 
+
+# ---------------------------------------------------------------------------------------------
+# Filtros fijos de un visual
+# ---------------------------------------------------------------------------------------------
+
+def in_filter(name: str, entity: str, prop: str, values: list) -> dict:
+    """Filtro de categorías: entity[prop] en values (números como 2025L, textos entre comillas)."""
+    literal = [[{"Literal": {"Value": f"{v}L" if isinstance(v, int) else "'" + v + "'"}}] for v in values]
+    return {
+        "name": name,
+        "field": {"Column": {"Expression": {"SourceRef": {"Entity": entity}}, "Property": prop}},
+        "type": "Categorical",
+        "filter": {"Version": 2, "From": [{"Name": "t", "Entity": entity, "Type": 0}],
+                   "Where": [{"Condition": {"In": {
+                       "Expressions": [{"Column": {"Expression": {"SourceRef": {"Source": "t"}}, "Property": prop}}],
+                       "Values": literal}}}]},
+    }
+
+
+def top_filter(name: str, entity: str, prop: str, measure_name: str, top: int = 10) -> dict:
+    """Filtro N superior: solo las top categorías de entity[prop] según la medida."""
+    col = lambda src: {"Column": {"Expression": {"SourceRef": {"Source": src}}, "Property": prop}}
+    return {
+        "name": name,
+        "field": {"Column": {"Expression": {"SourceRef": {"Entity": entity}}, "Property": prop}},
+        "type": "TopN",
+        "filter": {"Version": 2, "From": [
+            {"Name": "subquery", "Expression": {"Subquery": {"Query": {
+                "Version": 2,
+                "From": [{"Name": "d", "Entity": entity, "Type": 0}, {"Name": "m", "Entity": "_Medidas", "Type": 0}],
+                "Select": [{**col("d"), "Name": "field"}],
+                "OrderBy": [{"Direction": 2, "Expression": {"Measure": {
+                    "Expression": {"SourceRef": {"Source": "m"}}, "Property": measure_name}}}],
+                "Top": top}}}, "Type": 2},
+            {"Name": "d", "Entity": entity, "Type": 0}],
+            "Where": [{"Condition": {"In": {"Expressions": [col("d")], "Table": {"SourceRef": {"Source": "subquery"}}}}}]},
+    }
+
+
+FULL_YEARS = list(range(2018, 2026))                 # años completos: 2026 llega a julio
+FULL_YEARS_FILTER = in_filter("anios_completos", "dim_fecha", "anio", FULL_YEARS)
+
+
+# ---------------------------------------------------------------------------------------------
+# Visuales
+# ---------------------------------------------------------------------------------------------
 
 def textbox(name, x, y, w, h, paragraphs, background=False) -> dict:
-    """paragraphs: lista de (texto, tamaño en pt, color, negrita)."""
+    """paragraphs: lista de párrafos; cada uno es una tupla (texto, pt, color, negrita) o una lista de ellas."""
     paras = []
-    for content, size, hex_code, bold in paragraphs:
+    for para in paragraphs:
+        runs = para if isinstance(para, list) else [para]
         paras.append({"textRuns": [{"value": content, "textStyle": {
-            "fontFamily": "Segoe UI Semibold" if bold else "Segoe UI", "fontSize": f"{size}pt", "color": hex_code}}]})
+            "fontFamily": "Segoe UI Semibold" if bold else "Segoe UI", "fontSize": f"{size}pt", "color": hex_code}}
+            for content, size, hex_code, bold in runs]})
     return visual(name, position(x, y, w, h), {
         "visualType": "textbox",
         "objects": {"general": [{"properties": {"paragraphs": paras}}]},
@@ -122,9 +195,13 @@ def textbox(name, x, y, w, h, paragraphs, background=False) -> dict:
     })
 
 
-def title(page_title: str, answer: str, width: int = 1016) -> dict:
-    """Título (la pregunta) y subtítulo (la respuesta). Deja libre la esquina derecha para el segmentador."""
-    return textbox("titulo", 24, 8, width, 72, [(page_title, 18, INK, True), (answer, 11, MUTED, False)])
+def title(conclusion: str, width: int = 1060) -> dict:
+    """El título es la conclusión de la página, en una línea y sin subtítulo."""
+    return textbox("titulo", 24, 14, width, 44, [(conclusion, 20, INK, True)])
+
+
+def action(content: str, width: int = 1232) -> dict:
+    return textbox("accion", 24, 650, width, 32, [[("Acción: ", 11, ACCENT, True), (content, 11, INK, False)]])
 
 
 def footer() -> dict:
@@ -133,39 +210,71 @@ def footer() -> dict:
         "Una denuncia no es un delito. Elaboración propia.", 8, MUTED, False)])
 
 
-def reading(name, x, y, w, h, heading, bullets, extra_heading=None, extra=None) -> dict:
-    paras = [(heading, 11, INK, True)] + [("• " + b, 10, INK, False) for b in bullets]
-    if extra_heading:
-        paras += [(extra_heading, 11, INK, True)] + [("• " + b, 10, INK, False) for b in extra]
-    return textbox(name, x, y, w, h, paras, background=True)
-
-
-def card(name, x, y, w, h, measure_name, label, value_size=22) -> dict:
+def button(name, x, y, w, h, label, page: str | None = None, primary: bool = False) -> dict:
+    """Botón de navegación a una página (page) o de vuelta a la anterior (page=None)."""
+    fg, bg = ("#ffffff", ACCENT) if primary else (ACCENT, "#ffffff")
+    link = {"show": lit("true"), "type": text("PageNavigation" if page else "Back")}
+    if page:
+        link["navigationSection"] = text(page)
     return visual(name, position(x, y, w, h), {
-        "visualType": "card",
-        "query": {"queryState": {"Values": {"projections": [measure(measure_name)]}}},
+        "visualType": "actionButton",
         "objects": {
-            "labels": [{"properties": {"fontSize": lit(f"{value_size}D"), "color": color(ACCENT),
-                                       "fontFamily": text("Segoe UI Semibold"), "labelDisplayUnits": lit("1D")}}],
-            "categoryLabels": [{"properties": {"show": lit("false")}}],
+            "icon": [{"properties": {"shapeType": text("blank")}, "selector": {"id": "default"}}],
+            "text": [{"properties": {"show": lit("true")}},
+                     {"properties": {"text": text(label), "fontColor": color(fg), "fontSize": lit("10D"),
+                                     "fontFamily": text("Segoe UI Semibold")}, "selector": {"id": "default"}}],
+            "fill": [{"properties": {"show": lit("true")}},
+                     {"properties": {"fillColor": color(bg), "transparency": lit("0D")}, "selector": {"id": "default"}}],
+            "outline": [{"properties": {"show": lit("true")}},
+                        {"properties": {"lineColor": color(ACCENT), "weight": lit("1D")}, "selector": {"id": "default"}}],
         },
-        "visualContainerObjects": {**container(), "title": [{"properties": {
-            "show": lit("true"), "text": text(label), "fontSize": lit("10D"), "fontColor": color(MUTED),
-            "bold": lit("false"), "fontFamily": text("Segoe UI")}}]},
+        "visualContainerObjects": {"visualLink": [{"properties": link}]},
+        "drillFilterOtherVisuals": True,
     })
 
 
-def axis_objects(categorical: bool = False, labels: bool = False, legend: bool = False, compact: bool = False) -> dict:
+def info_button() -> dict:
+    return button("boton_sobre_datos", 1096, 18, 160, 32, "ⓘ  Sobre los datos", "p7_notas")
+
+
+def back_button() -> dict:
+    return button("boton_volver", 1136, 18, 120, 32, "←  Volver")
+
+
+def card(name, x, y, w, h, measure_name, label, value_size=22, value_color: str | None = None,
+         color_measure: str | None = None, show_title=True, filters=None) -> dict:
+    labels = {"fontSize": lit(f"{value_size}D"), "fontFamily": text("Segoe UI Semibold"), "labelDisplayUnits": lit("1D"),
+              "color": measure_color(color_measure) if color_measure else color(value_color or INK)}
+    title_props = ({"show": lit("true"), "text": text(label), "fontSize": lit("10D"), "fontColor": color(MUTED),
+                    "bold": lit("false"), "fontFamily": text("Segoe UI")} if show_title else {"show": lit("false")})
+    return visual(name, position(x, y, w, h), {
+        "visualType": "card",
+        "query": {"queryState": {"Values": {"projections": [measure(measure_name)]}}},
+        "objects": {"labels": [{"properties": labels}], "categoryLabels": [{"properties": {"show": lit("false")}}]},
+        "visualContainerObjects": {**container(), "title": [{"properties": title_props}]},
+    }, filters)
+
+
+def kpi(name, x, y, w, value_measure, label, comparison_measure, color_measure=None, value_size=24) -> list:
+    """Tarjeta de KPI: valor arriba y, debajo, la comparación con flecha y color (verde mejora, rojo empeora)."""
+    return [
+        card(f"{name}", x, y, w, 92, value_measure, label, value_size),
+        card(f"{name}_comparacion", x, y + 92, w, 44, comparison_measure, "", 11,
+             value_color=MUTED, color_measure=color_measure, show_title=False),
+    ]
+
+
+def axis_objects(categorical=False, labels=False, legend=False, compact=False, value_axis=True) -> dict:
     objects = {
         "categoryAxis": [{"properties": {"showAxisTitle": lit("false"), "gridlineShow": lit("false"),
                                          "labelColor": color(MUTED), "fontSize": lit("8D" if compact else "9D"),
                                          **({"axisType": text("Categorical")} if categorical else {}),
-                                         **({"innerPadding": lit("12D")} if compact else {})}}],
-        # labelDisplayUnits 1 = sin abreviar: "3 135,8" y no "3,1 mil" (los montos ya están en millones)
+                                         **({"innerPadding": lit("4D")} if compact else {})}}],
+        # labelDisplayUnits 1 = sin abreviar: "895 260" y no "895 mil"
         "valueAxis": [{"properties": {"showAxisTitle": lit("false"), "gridlineColor": color("#e9ecef"),
                                       "labelColor": color(MUTED), "fontSize": lit("9D"),
                                       "labelDisplayUnits": lit("1D"),
-                                      **({"show": lit("false")} if compact else {})}}],
+                                      **({"show": lit("false")} if compact or not value_axis else {})}}],
         "legend": [{"properties": {"show": lit("true" if legend else "false"), "position": text("Top"),
                                    "fontSize": lit("9D"), "labelColor": color(MUTED)}}],
     }
@@ -175,39 +284,100 @@ def axis_objects(categorical: bool = False, labels: bool = False, legend: bool =
     return objects
 
 
-def chart(name, kind, x, y, w, h, chart_title, category, values, series=None, sort=None,
-          categorical=False, labels=False, legend=False, compact=False) -> dict:
+def reference_line(axis: str, value, label: str, measure_name: str | None = None) -> dict:
+    """Línea constante con su etiqueta dentro del gráfico (la anotación). axis: 'y1' o 'x'."""
+    return {f"{axis}AxisReferenceLine": [{"properties": {
+        "show": lit("true"),
+        "displayName": text(label),
+        "value": {"expr": measure_expr(measure_name)} if measure_name else lit(f"{value}D"),
+        "lineColor": color(MUTED), "transparency": lit("0D"), "style": text("dashed"), "width": lit("2D"),
+        "position": text("front"),
+        "dataLabelShow": lit("true"), "dataLabelColor": color(INK), "dataLabelText": text("NameAndValue"),
+        "dataLabelHorizontalPosition": text("right"), "dataLabelVerticalPosition": text("above"),
+        "dataLabelDisplayUnits": lit("1D"),
+    }, "selector": {"id": "1"}}]}
+
+
+def chart(name, kind, x, y, w, h, chart_title, category, values, series=None, sort=None, categorical=False,
+          labels=False, legend=False, compact=False, value_axis=True, fill: str | None = None,
+          fill_measure: str | None = None, tooltips=None, extra=None, filters=None) -> dict:
     state = {"Category": {"projections": [category]}, "Y": {"projections": values}}
     if series:
         state["Series"] = {"projections": [series]}
+    if tooltips:
+        state["Tooltips"] = {"projections": tooltips}
     query = {"queryState": state}
     if sort:
         query["sortDefinition"] = sort
+    objects = axis_objects(categorical, labels, legend, compact, value_axis)
+    if kind == "lineChart":                               # líneas rectas: el tema base las suaviza
+        objects["lineStyles"] = [{"properties": {"lineChartType": text("linear"), "strokeWidth": lit("2D")}}]
+    if fill:
+        objects["dataPoint"] = [{"properties": {"fill": color(fill)}}]
+    if fill_measure:
+        objects["dataPoint"] = [{"properties": {"fill": measure_color(fill_measure)}, "selector": ALL_POINTS}]
+    objects.update(extra or {})
     return visual(name, position(x, y, w, h), {
-        "visualType": kind, "query": query,
-        "objects": axis_objects(categorical, labels, legend, compact),
+        "visualType": kind, "query": query, "objects": objects,
         "visualContainerObjects": container(chart_title),
-    })
+    }, filters)
 
 
-def table(name, x, y, w, h, table_title, projections, sort=None, widths=None) -> dict:
-    """widths: ancho en píxeles de cada columna, en el orden de projections. Deben sumar menos que w."""
+def gradient(input_measure: str, low: str, high: str, low_value=None, high_value=None) -> dict:
+    """Color de fondo en degradado según una medida (formato condicional)."""
+    end = lambda c, v: {"color": {"Literal": {"Value": f"'{c}'"}},
+                        **({"value": {"Literal": {"Value": f"{v}D"}}} if v is not None else {})}
+    return {"solid": {"color": {"expr": {"FillRule": {
+        "Input": measure_expr(input_measure),
+        "FillRule": {"linearGradient2": {"min": end(low, low_value), "max": end(high, high_value),
+                                         "nullColoringStrategy": {"strategy": {"Literal": {"Value": "'asZero'"}}}}}}}}}}
+
+
+def table(name, x, y, w, h, table_title, projections, sort=None, widths=None, cell_formats=None, filters=None,
+          font_size=10) -> dict:
+    """widths: ancho en píxeles de cada columna. cell_formats: {queryRef: propiedades de 'values'}."""
     query = {"queryState": {"Values": {"projections": projections}}}
     if sort:
         query["sortDefinition"] = sort
     objects = {
-        "columnHeaders": [{"properties": {"fontSize": lit("9D"), "fontColor": color(INK), "wordWrap": lit("true")}}],
-        "values": [{"properties": {"fontSize": lit("9D"), "wordWrap": lit("false")}}],
+        "columnHeaders": [{"properties": {"fontSize": lit(f"{font_size}D"), "fontColor": color(INK),
+                                          "wordWrap": lit("true")}}],
+        "values": [{"properties": {"fontSize": lit(f"{font_size}D"), "wordWrap": lit("false")}}],
+        "grid": [{"properties": {"rowPadding": lit("6D")}}],
         "total": [{"properties": {"totals": lit("false")}}],
     }
+    for ref, props in (cell_formats or {}).items():
+        objects["values"].append({"properties": props, "selector": {**ALL_POINTS, "metadata": ref}})
     if widths:
         assert len(widths) == len(projections) and sum(widths) <= w - 40, name
-        objects["columnWidth"] = [{"properties": {"value": lit(f"{width}D")}, "selector": {"metadata": p["queryRef"]}}
-                                  for p, width in zip(projections, widths)]
+        objects["columnWidth"] = [{"properties": {"value": lit(f"{width}D")}, "selector": {"metadata": proj["queryRef"]}}
+                                  for proj, width in zip(projections, widths)]
     return visual(name, position(x, y, w, h), {
         "visualType": "tableEx", "query": query, "objects": objects,
         "visualContainerObjects": container(table_title),
-    })
+    }, filters)
+
+
+def heatmap(name, x, y, w, h, matrix_title, rows, columns, value, color_measure, filters=None) -> dict:
+    """Matriz filas × columnas con el fondo de cada celda coloreado según color_measure (mapa de calor)."""
+    return visual(name, position(x, y, w, h), {
+        "visualType": "pivotTable",
+        "query": {"queryState": {"Rows": {"projections": rows}, "Columns": {"projections": columns},
+                                 "Values": {"projections": [value]}},
+                  "sortDefinition": sort_by(value)},
+        "objects": {
+            "columnHeaders": [{"properties": {"fontSize": lit("10D"), "fontColor": color(INK)}}],
+            "rowHeaders": [{"properties": {"fontSize": lit("10D"), "fontColor": color(INK)}}],
+            "values": [{"properties": {"fontSize": lit("10D")}},
+                       {"properties": {"backColor": gradient(color_measure, "#f4f7fb", "#6f9fd8", 0, 1)},
+                        "selector": {**ALL_POINTS, "metadata": value["queryRef"]}}],
+            "grid": [{"properties": {"rowPadding": lit("5D"), "gridVertical": lit("true"),
+                                     "gridVerticalColor": color("#ffffff"), "gridHorizontal": lit("true"),
+                                     "gridHorizontalColor": color("#ffffff")}}],
+            "subTotals": [{"properties": {"rowSubtotals": lit("false"), "columnSubtotals": lit("false")}}],
+        },
+        "visualContainerObjects": container(matrix_title),
+    }, filters)
 
 
 def slicer(name, x, y, w, h, entity, prop, header, order_prop=None, selected=None) -> dict:
@@ -236,28 +406,12 @@ def slicer(name, x, y, w, h, entity, prop, header, order_prop=None, selected=Non
     return out
 
 
-def matrix(name, x, y, w, h, matrix_title, rows, columns, values) -> dict:
-    """Tabla cruzada: filas × columnas con una o más medidas."""
-    return visual(name, position(x, y, w, h), {
-        "visualType": "pivotTable",
-        "query": {"queryState": {"Rows": {"projections": rows}, "Columns": {"projections": columns},
-                                 "Values": {"projections": values}}},
-        "objects": {
-            "columnHeaders": [{"properties": {"fontSize": lit("9D"), "fontColor": color(INK)}}],
-            "rowHeaders": [{"properties": {"fontSize": lit("9D"), "fontColor": color(INK)}}],
-            "values": [{"properties": {"fontSize": lit("9D")}}],
-            "subTotals": [{"properties": {"rowSubtotals": lit("false"), "columnSubtotals": lit("false")}}],
-        },
-        "visualContainerObjects": container(matrix_title),
-    })
+def year_slicer(x, selected: int | None = None) -> dict:
+    return slicer("segmentador_anio", x, 6, 150, 58, "dim_fecha", "anio", "Año", selected=selected)
 
 
-def year_slicer(x=1056, selected: int | None = None) -> dict:
-    return slicer("segmentador_anio", x, 12, 200, 64, "dim_fecha", "anio", "Año (vacío = todos)", selected=selected)
-
-
-def modality_slicer(x=840) -> dict:
-    return slicer("segmentador_modalidad", x, 12, 200, 64, "dim_modalidad", "modalidad", "Modalidad (vacío = todas)")
+def modality_slicer(x) -> dict:
+    return slicer("segmentador_modalidad", x, 6, 170, 58, "dim_modalidad", "modalidad", "Modalidad")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -265,234 +419,190 @@ def modality_slicer(x=840) -> dict:
 # ---------------------------------------------------------------------------------------------
 
 YEAR = 2025                                   # año de referencia de las páginas de territorio
-LAST_YEAR = 2026                              # último año con datos (enero–julio)
 DEN = measure("Denuncias")
 TASA = measure("Tasa por 100 mil (anual)", "Tasa por 100 mil")
-
-
-CHECKS = sum(1 for _ in (ROOT / "reports" / "validacion_medidas.csv").open(encoding="utf-8")) - 1   # comparaciones de la Fase 4
-
-
-def f(name: str) -> float:
-    return float(k(name))
-
-
-def n(name: str, decimals: int = 0) -> str:
-    return num(f(name), decimals)
-
-
-def p(name: str, decimals: int = 1) -> str:
-    return pct(f(name), decimals)
-
-
-def p_abs(name: str, decimals: int = 1) -> str:
-    return pct(abs(f(name)), decimals)
+YEAR_COL = column("dim_fecha", "anio", "Año", active=True)
+MONTH_COL = column("dim_fecha", "mes_inicio", "Mes", active=True)
 
 
 p1 = {"name": "p1_resumen", "displayName": "1. Resumen", "visuals": [
-    title("Denuncias policiales en el Perú",
-          f"Resumen ejecutivo · {num(f('denuncias_total') / 1e6, 2)} millones de denuncias, enero 2018 – julio 2026"),
-    year_slicer(),
-    card("kpi_denuncias", 24, 88, 232, 92, "Denuncias", "Denuncias"),
-    card("kpi_tasa", 274, 88, 232, 92, "Tasa por 100 mil (anual)", "Denuncias por 100 mil (anual)"),
-    card("kpi_var", 524, 88, 232, 92, "Var. último periodo vs año anterior", f"Enero–julio {LAST_YEAR} vs {LAST_YEAR - 1}"),
-    card("kpi_distritos", 774, 88, 232, 92, "Distritos con denuncias", "Distritos con denuncias"),
-    card("kpi_alerta", 1024, 88, 232, 92, "Distritos en alerta", "Alertas de distrito (página 5)"),
-    chart("linea_mensual", "lineChart", 24, 196, 808, 300, "Denuncias por mes",
-          column("dim_fecha", "mes_inicio", "Mes", active=True), [DEN]),
-    chart("barras_modalidad", "clusteredBarChart", 848, 196, 408, 300, "Denuncias por modalidad",
-          column("dim_modalidad", "modalidad", "Modalidad", active=True), [DEN], sort=sort_by(DEN), labels=True),
-    reading("lectura", 24, 512, 1232, 170, "Qué está pasando", [
-        f"Las denuncias tocaron su máximo en 2023 ({n('denuncias_2023')}) y bajaron {p_abs('var_2023_2025')} hasta 2025; "
-        f"enero–julio de 2026 va {p_abs('var_ene_jul_2026')} por debajo de 2025.",
-        f"La extorsión se multiplicó por {n('extorsion_veces', 1)} desde 2018 y la estafa por {n('estafa_veces', 1)}. El robo cayó "
-        f"{p_abs('var_robo_2023_2025', 0)} desde 2023, pero con saltos de registro: no es una baja confirmada del delito.",
-        f"Lima Metropolitana tiene el {p('lima_met_pct_denuncias', 0)} de las denuncias, pero {k('dep_mayor_tasa')} y {k('dep_2')} "
-        "tienen más denuncias por habitante.",
-    ], "Qué conviene hacer", [
-        f"Priorizar por tasa por habitante y no por conteo, y revisar las {n('alertas')} combinaciones en alerta (página 5).",
-        "Antes de citar un alza o una baja, mirar si la serie tiene un salto de registro (página 2).",
-    ]),
+    title(f"Las denuncias bajan desde 2023, pero la extorsión se multiplicó por {n('extorsion_veces', 1)}"),
+    info_button(),
+    *kpi("kpi_denuncias", 24, 72, 296, "Denuncias último año completo", "Denuncias en 2025",
+         "Comparación con el año pico", "Color comparación con el año pico"),
+    *kpi("kpi_extorsion", 336, 72, 296, "Extorsión último año completo", "Denuncias de extorsión en 2025",
+         "Comparación de la extorsión", "Color comparación de la extorsión"),
+    *kpi("kpi_periodo", 648, 72, 296, "Denuncias del último periodo", "Denuncias de enero a julio de 2026",
+         "Comparación del último periodo", "Color comparación del último periodo"),
+    card("kpi_alertas", 960, 72, 296, 92, "Distritos en alerta", "Distritos en alerta", 24, value_color=BAD),
+    card("kpi_alertas_comparacion", 960, 164, 176, 44, "Comparación de las alertas", "", 9, value_color=MUTED,
+         show_title=False),
+    button("boton_alertas", 1140, 172, 116, 28, "Ver alertas  →", "p5_alertas", primary=True),
+    chart("columnas_anio", "clusteredColumnChart", 24, 224, 744, 416, "Denuncias por año: el máximo fue 2023",
+          YEAR_COL, [DEN], categorical=True, labels=True, value_axis=False, fill_measure="Color del año pico",
+          tooltips=[measure("Var. interanual", "Frente al año anterior")], filters=[FULL_YEARS_FILTER]),
+    chart("columnas_extorsion", "clusteredColumnChart", 784, 224, 472, 416, "Extorsión: denuncias por año",
+          YEAR_COL, [DEN], categorical=True, labels=True, value_axis=False, fill=BAD,
+          tooltips=[measure("Var. interanual", "Frente al año anterior")],
+          filters=[FULL_YEARS_FILTER, in_filter("solo_extorsion", "dim_modalidad", "modalidad", ["Extorsión"])]),
+    action("seguir a cada modalidad y no al total: la extorsión y la estafa crecen mientras el total baja."),
     footer(),
 ]}
 
 p2 = {"name": "p2_modalidades", "displayName": "2. Modalidades", "visuals": [
-    title("¿Qué modalidades crecen y cuáles caen?",
-          f"La extorsión se multiplicó por {n('extorsion_veces', 1)} y la estafa por {n('estafa_veces', 1)} desde 2018; el robo "
-          f"cae {p_abs('var_robo_2023_2025', 0)} desde 2023, con saltos de registro", width=1232),
-    matrix("matriz_modalidad_anio", 24, 88, 776, 292, "Denuncias por modalidad y año (2026: enero–julio). Elija una fila para filtrar",
-           [column("dim_modalidad", "modalidad", "Modalidad", active=True)],
-           [column("dim_fecha", "anio", "Año", active=True)], [DEN]),
-    chart("linea_modalidad", "lineChart", 24, 396, 776, 286, "Denuncias por mes (todas, o la modalidad elegida arriba)",
-          column("dim_fecha", "mes_inicio", "Mes", active=True), [DEN]),
-    table("tabla_saltos", 816, 88, 440, 340, "Saltos de más de 20 % de un mes a otro", [
-        column("dim_fecha", "mes_inicio", "Mes"),
-        column("dim_modalidad", "modalidad", "Modalidad"),
-        measure("Variación del salto", "Variación"),
-        measure("Denuncias en el mes del salto", "Denuncias del mes"),
-    ], sort=sort_by(column("dim_fecha", "mes_inicio"), "Ascending"), widths=[80, 130, 80, 100]),
-    reading("lectura", 816, 444, 440, 238, "Cómo leer esta página", [
-        f"{int(f('saltos_total'))} saltos en cuatro modalidades. Un cambio así en un mes rara vez es el delito: suele ser el registro.",
-        f"El robo explica el {p('aporte_robo_cambio_2023_2025', 0)} de la caída de 2023 a 2025 y tiene {int(f('saltos_robo'))} saltos.",
-        f"«Otros» agrupa el {p('pct_otros', 0)} de las denuncias y la fuente no la abre: ningún total se lee por tipo de delito.",
-        "La tendencia de largo plazo de extorsión y estafa es clara; su tamaño exacto depende de cómo se registró cada año.",
-    ]),
+    title(f"Extorsión y estafa crecen; el robo cae {p_abs('var_robo_2023_2025', 0)} desde 2023"),
+    info_button(),
+    heatmap("mapa_calor_modalidad", 24, 72, 820, 350,
+            "Denuncias por modalidad y año (más oscuro = su año más alto). Elija una fila",
+            [column("dim_modalidad", "modalidad", "Modalidad", active=True)], [YEAR_COL], DEN,
+            "Intensidad de la modalidad", filters=[FULL_YEARS_FILTER]),
+    chart("barras_cambio", "clusteredBarChart", 860, 72, 396, 350, "Cambio de 2023 a 2025",
+          column("dim_modalidad", "modalidad", "Modalidad", active=True), [measure("Cambio desde el año pico", "Cambio")],
+          sort=sort_by(measure("Cambio desde el año pico")), labels=True, value_axis=False,
+          fill_measure="Color del cambio desde el año pico",
+          tooltips=[measure("Denuncias último año completo", "Denuncias 2025")]),
+    chart("linea_modalidad", "lineChart", 24, 438, 1232, 202,
+          "Denuncias por mes de la modalidad elegida (sin elegir: todas)", MONTH_COL, [DEN], value_axis=True),
+    action(f"antes de anunciar una baja, confirmar que no es un cambio de registro ({n('saltos_total')} saltos).",
+           width=960),
+    button("boton_saltos", 1016, 650, 240, 30, "Ver los saltos de registro  →", "p2_saltos"),
     footer(),
 ]}
 
 p3 = {"name": "p3_territorio", "displayName": "3. Territorio",
       "interactions": [{"source": "segmentador_anio", "target": "linea_tasa_anio", "type": "NoFilter"}], "visuals": [
-    title("¿Qué territorios tienen más denuncias por habitante?",
-          f"{k('dep_mayor_tasa')} ({n('dep_mayor_tasa_veces', 1)} veces la tasa nacional) y {k('dep_2')} ({n('dep_2_veces', 1)}) encabezan; "
-          "Lima Metropolitana pesa por su población, no por su tasa", width=800),
-    modality_slicer(),
-    year_slicer(selected=YEAR),
-    chart("barras_departamento", "clusteredBarChart", 24, 88, 560, 594, "Denuncias por 100 mil habitantes, por departamento",
-          column("dim_distrito", "departamento", "Departamento", active=True), [TASA], sort=sort_by(TASA), labels=True,
-          compact=True),
-    card("kpi_tasa_nacional", 600, 88, 208, 92, "Tasa nacional", "Tasa nacional por 100 mil"),
-    card("kpi_denuncias", 824, 88, 208, 92, "Denuncias", "Denuncias"),
-    card("kpi_poblacion", 1048, 88, 208, 92, "Población (último año)", "Población del último año"),
-    chart("linea_tasa_anio", "lineChart", 600, 196, 656, 250, "Tasa por 100 mil en el tiempo (elija un departamento)",
-          column("dim_fecha", "anio", "Año", active=True), [TASA], categorical=True, labels=True),
-    reading("lectura", 600, 462, 656, 220, "Lectura", [
-        f"Solo {n('deps_sobre_nacional')} de {n('n_departamentos')} departamentos superan la tasa nacional ({n('tasa_nacional_2025')} en 2025).",
-        f"Lima Metropolitana: {p('lima_met_pct_denuncias', 0)} de las denuncias con el {p('lima_met_pct_poblacion', 0)} de la población "
-        f"({n('lima_met_veces', 2)} veces la tasa nacional).",
-        f"Los cinco departamentos con menor tasa en 2018 la subieron {p('convergencia_5_bajos_cambio', 0)}: coherente con un sistema que "
-        "llega a más lugares, y con la regresión a la media.",
-        "Una tasa mezcla cuánto delito hay, cuánto se denuncia y qué tan fácil es denunciar: no mide inseguridad.",
-    ]),
+    title(f"{k('dep_mayor_tasa')} tiene {n('dep_mayor_tasa_veces', 1)} veces la tasa nacional de denuncias", width=720),
+    modality_slicer(760),
+    year_slicer(940, selected=YEAR),
+    info_button(),
+    chart("barras_departamento", "clusteredBarChart", 24, 72, 600, 568,
+          "Denuncias por 100 mil habitantes (azul: sobre la tasa nacional)",
+          column("dim_distrito", "departamento", "Departamento", active=True), [TASA], sort=sort_by(TASA),
+          labels=True, compact=True, fill_measure="Color tasa frente a la nacional",
+          tooltips=[DEN, measure("Población (último año)", "Población"), measure("Veces la tasa nacional")],
+          extra=reference_line("y1", None, "Tasa nacional", "Tasa nacional")),
+    *kpi("kpi_tasa_nacional", 640, 72, 300, "Tasa nacional", "Tasa nacional por 100 mil", "Comparación de la tasa",
+         "Color comparación de la tasa"),
+    *kpi("kpi_departamentos", 956, 72, 300, "Departamentos sobre la tasa nacional", "Departamentos sobre la tasa nacional",
+         "Comparación de departamentos"),
+    chart("linea_tasa_anio", "lineChart", 640, 224, 616, 416, "Tasa por 100 mil por año (elija un departamento)",
+          YEAR_COL, [TASA], categorical=True, labels=True, value_axis=False,
+          tooltips=[DEN, measure("Var. tasa vs año anterior", "Frente al año anterior")]),
+    action("comparar territorios por tasa y no por conteo: Lima Metropolitana pesa por su población.", width=1000),
+    button("boton_distritos", 1096, 650, 160, 30, "Ver distritos  →", "p4_distritos"),
     footer(),
 ]}
 
-p4 = {"name": "p4_distritos", "displayName": "4. Distritos", "visuals": [
-    title("¿Qué distritos concentran las denuncias?",
-          f"Diez distritos suman el {p('top10_participacion_2025')} de las denuncias y {n('distritos_para_50pct_2025')} de "
-          f"{n('distritos_con_denuncias_total')} llegan a la mitad; las tasas más altas son de distritos comerciales o de paso", width=620),
-    slicer("segmentador_departamento", 660, 12, 190, 64, "dim_distrito", "departamento", "Departamento"),
-    modality_slicer(860),
-    year_slicer(1060, selected=YEAR),
-    card("kpi_top10", 24, 88, 296, 92, "Participación top 10 distritos", "Parte en los 10 distritos con más"),
-    card("kpi_para_50", 336, 88, 296, 92, "Distritos para el 50 %", "Distritos que suman la mitad"),
-    card("kpi_distritos", 648, 88, 296, 92, "Distritos con denuncias", "Distritos con denuncias"),
-    card("kpi_lider", 960, 88, 296, 92, "Distrito líder", "Distrito con más denuncias", value_size=14),
-    table("tabla_denuncias", 24, 196, 608, 486, "Distritos con más denuncias", [
+ALERT_ONLY = in_filter("solo_en_alerta", "fact_alerta_distrito", "en_alerta", [1])
+p5 = {"name": "p5_alertas", "displayName": "4. Alertas", "visuals": [
+    title(f"{n('alertas')} distritos encendieron la alerta: su denuncia se duplicó o más"),
+    info_button(),
+    card("kpi_alertas", 24, 72, 296, 92, "Distritos en alerta", "Distritos en alerta", 24, value_color=BAD),
+    card("kpi_alertas_comparacion", 24, 164, 296, 44, "Comparación de las alertas", "", 11, value_color=MUTED,
+         show_title=False),
+    table("tabla_alertas", 336, 72, 920, 266, "Los 5 casos en alerta: elija uno para ver su serie", [
         column("dim_distrito", "distrito_unico", "Distrito"),
-        column("dim_distrito", "departamento", "Departamento"),
-        DEN,
-        measure("Población (último año)", "Población"),
-    ], sort=sort_by(DEN), widths=[210, 150, 100, 100]),
-    table("tabla_tasa", 648, 196, 608, 300, "Mayor tasa por 100 mil (distritos de 5 mil habitantes o más)", [
-        column("dim_distrito", "distrito_unico", "Distrito"),
-        column("dim_distrito", "departamento", "Departamento"),
-        measure("Población (último año)", "Población"),
-        measure("Tasa (distritos de 5 mil hab. o más)", "Tasa por 100 mil"),
-    ], sort=sort_by(measure("Tasa (distritos de 5 mil hab. o más)")), widths=[190, 130, 90, 110]),
-    reading("lectura", 648, 512, 608, 170, "Lectura", [
-        "Las denuncias se registran donde se presentan, no donde vive la persona, y la población es la residente: los distritos "
-        f"comerciales o de paso tienen tasas enormes (Arequipa, Lima, Miraflores) y no son «más peligrosos».",
-        f"Encabezan el conteo {k('distrito_lider')} ({n('distrito_lider_denuncias')}) y {k('distrito_2')} ({n('distrito_2_denuncias')}).",
-    ]),
-    footer(),
-]}
-
-p5 = {"name": "p5_alertas", "displayName": "5. Alertas", "visuals": [
-    title("¿Qué distritos se salen de su propia historia?",
-          f"{n('alertas')} de {n('alertas_evaluadas')} combinaciones distrito–modalidad subieron muy por encima de lo normal; "
-          "las cinco son escalones sostenidos, no picos", width=800),
-    modality_slicer(),
-    card("kpi_alertas", 24, 88, 196, 92, "Distritos en alerta", "Combinaciones en alerta"),
-    card("kpi_evaluadas", 236, 88, 196, 92, "Combinaciones evaluadas", "Combinaciones evaluadas"),
-    card("kpi_umbral", 448, 88, 196, 92, "Puntaje z", "Puntaje z (3 o más = alerta)"),
-    table("tabla_alertas", 24, 196, 808, 486, "Distritos por puntaje de alerta (de mayor a menor; elija una fila)", [
-        column("dim_distrito", "distrito_unico", "Distrito"),
-        column("dim_distrito", "departamento", "Departamento"),
         column("dim_modalidad", "modalidad", "Modalidad"),
-        measure("Estado de alerta", "Estado"),
-        measure("Denuncias 12 m previos", "12 meses previos"),
-        measure("Denuncias últimos 12 m", "Últimos 12 meses"),
+        measure("Denuncias 12 m previos", "Antes (12 meses)"),
+        measure("Denuncias últimos 12 m", "Ahora (12 meses)"),
         measure("Cambio 12 meses", "Cambio"),
-        measure("Cambio nacional de la modalidad", "Cambio del país"),
-        measure("Puntaje z", "Puntaje z"),
-    ], sort=sort_by(measure("Puntaje z")), widths=[115, 100, 120, 70, 62, 62, 58, 62, 52]),
-    chart("linea_seleccion", "lineChart", 848, 88, 408, 300, "Denuncias por mes de la fila elegida (sin elegir: país)",
-          column("dim_fecha", "mes_inicio", "Mes", active=True), [DEN]),
-    reading("lectura", 848, 404, 408, 278, "Cómo leer esta página", [
-        "Compara los últimos 12 meses con los 12 anteriores de cada distrito y modalidad, descuenta lo que cambió el país "
-        "y mide cuántas desviaciones se aparta del resto.",
-        f"Los cinco casos son escalones: el nivel mensual se multiplica por 2 o más y se mantiene. Santa Anita (hurto) pasa de "
-        f"{n('santa_anita_antes')} a {n('santa_anita_despues')} denuncias al mes desde junio de 2025.",
-        "Se parece más a un cambio de registro que a un brote, pero los datos no permiten distinguirlo: sirve para preguntar a la comisaría.",
-    ]),
+        measure("Nivel de alerta", "Nivel de alerta"),
+    ], sort=sort_by(measure("Nivel de alerta")), widths=[170, 270, 120, 120, 90, 110], filters=[ALERT_ONLY],
+          cell_formats={"_Medidas.Nivel de alerta": {"backColor": gradient("Nivel de alerta", "#f6d5d1", "#d9776c"),
+                                                      "fontColor": color(INK)},
+                        "_Medidas.Cambio 12 meses": {"fontColor": color(BAD)}}),
+    chart("linea_seleccion", "lineChart", 24, 354, 1232, 286,
+          "Denuncias por mes del caso elegido (sin elegir: todo el país)", MONTH_COL, [DEN]),
+    action("llevar estos 5 casos a la comisaría: puede ser un cambio de registro o un aumento real."),
     footer(),
 ]}
 
-p6 = {"name": "p6_calendario", "displayName": "6. Calendario", "visuals": [
-    title("¿Cuándo se denuncia más?",
-          f"Casi no hay estacionalidad: el mes más alto ({k('estacional_mes_max')}) y el más bajo ({k('estacional_mes_min')}) "
-          f"difieren {n('estacional_rango_pp', 1)} puntos; la pandemia fue la única ruptura grande", width=800),
-    modality_slicer(),
-    chart("columnas_indice", "clusteredColumnChart", 24, 88, 608, 280, "Parte del año que cae en cada mes (promedio 2018–2025, sin 2020)",
-          column("dim_fecha", "mes_nombre", "Mes", active=True), [measure("Índice estacional", "% del año")], labels=True),
-    chart("lineas_participacion", "lineChart", 648, 88, 608, 280, "Parte del año por mes, cada año (2026 no entra)",
-          column("dim_fecha", "mes_nombre", "Mes", active=True), [measure("Participación del mes (años completos)", "% del año")],
-          series=column("dim_fecha", "anio", "Año"), legend=True),
-    chart("lineas_denuncias", "lineChart", 24, 384, 808, 298, "Denuncias por mes y año: abril de 2020",
-          column("dim_fecha", "mes_nombre", "Mes", active=True), [DEN], series=column("dim_fecha", "anio", "Año"), legend=True),
-    reading("lectura", 848, 384, 408, 298, "Lectura", [
-        f"Un año parejo daría {p('estacional_parejo')} por mes. Aquí van de {p('estacional_min')} a {p('estacional_max')}: no hay una temporada.",
-        "La violencia contra la mujer sube de enero a marzo; hurto y estafa, de octubre a diciembre (elija la modalidad).",
-        f"Abril de 2020: {n('pandemia_abril_2020')} denuncias, {p_abs('pandemia_caida_abril', 0)} menos que en abril de 2019 "
-        f"({n('pandemia_abril_2019')}). El año cerró {p_abs('pandemia_2020_vs_2019', 0)} abajo, y en 2022 ya superaba a 2019.",
-    ]),
+# --- Páginas ocultas: se llega con botones ---------------------------------------------------
+
+p4 = {"name": "p4_distritos", "displayName": "5. Distritos (detalle)", "hidden": True, "visuals": [
+    title(f"{n('distritos_para_50pct_2025')} distritos concentran la mitad de las denuncias", width=600),
+    slicer("segmentador_departamento", 640, 6, 150, 58, "dim_distrito", "departamento", "Departamento"),
+    modality_slicer(800),
+    year_slicer(980, selected=YEAR),
+    back_button(),
+    card("kpi_top10", 24, 72, 296, 92, "Participación top 10 distritos", "Parte en los 10 distritos con más"),
+    card("kpi_para_50", 336, 72, 296, 92, "Distritos para el 50 %", "Distritos que suman la mitad"),
+    chart("barras_top_denuncias", "clusteredBarChart", 24, 180, 608, 460, "Los 10 distritos con más denuncias",
+          column("dim_distrito", "distrito_unico", "Distrito", active=True), [DEN], sort=sort_by(DEN), labels=True,
+          value_axis=False, fill=ACCENT, tooltips=[measure("Población (último año)", "Población")],
+          filters=[top_filter("top10_denuncias", "dim_distrito", "distrito_unico", "Denuncias")]),
+    chart("barras_top_tasa", "clusteredBarChart", 648, 180, 608, 460,
+          "Las 10 tasas más altas por 100 mil (distritos de 5 mil habitantes o más)",
+          column("dim_distrito", "distrito_unico", "Distrito", active=True),
+          [measure("Tasa (distritos de 5 mil hab. o más)", "Tasa por 100 mil")],
+          sort=sort_by(measure("Tasa (distritos de 5 mil hab. o más)")), labels=True, value_axis=False, fill="#6c757d",
+          tooltips=[DEN, measure("Población (último año)", "Población")],
+          filters=[top_filter("top10_tasa", "dim_distrito", "distrito_unico", "Tasa (distritos de 5 mil hab. o más)")]),
+    action("leer las tasas altas con cuidado: la denuncia se registra donde se presenta, no donde vive la persona."),
     footer(),
 ]}
 
-p7 = {"name": "p7_notas", "displayName": "7. Notas", "visuals": [
-    title("Notas", "Definiciones, fuentes, validaciones y límites"),
-    textbox("definiciones", 24, 88, 400, 440, [
-        ("Definiciones", 11, INK, True),
-        ("Denuncia: hecho que una persona reporta a la Policía Nacional y queda en el SIDPOL. No es un delito probado "
-         "ni mide cuánto delito hay.", 9, INK, False),
-        ("Tasa por 100 mil: denuncias entre población proyectada, por 100 000 habitantes y por año. Se suman denuncias "
-         "y población antes de dividir; nunca se promedian tasas.", 9, INK, False),
-        ("Año incompleto: 2026 llega a julio. Su tasa se anualiza (7 de 12 meses) y las comparaciones usan enero–julio.", 9, INK, False),
-        ("Alerta: el cambio de los últimos 12 meses se aparta 3 o más desviaciones robustas del resto de distritos de "
-         "la modalidad, con al menos 20 denuncias más y 30 en los 12 meses previos.", 9, INK, False),
-        ("Salto de serie: una modalidad grande cambia más de 20 % de un mes a otro, fuera de la pandemia.", 9, INK, False),
-        ("Lima aparece partida en Lima Metropolitana y Región Lima, como en el padrón de población.", 9, INK, False),
-    ], background=True),
-    textbox("fuentes", 440, 88, 400, 440, [
-        ("Fuentes y validación", 11, INK, True),
-        ("Datos: tres conjuntos del Ministerio del Interior en datosabiertos.gob.pe: denuncias policiales del SIDPOL, "
-         "violencia contra la mujer e indicadores de seguridad ciudadana (de ahí sale la población).", 9, INK, False),
-        ("Violencia contra la mujer: el archivo principal y el archivo propio de la modalidad coinciden en las 94 940 celdas "
-         "y en los 2 149 178 casos.", 9, INK, False),
-        ("Extorsión: la suma coincide con el indicador oficial del Plan de Acción de Seguridad Ciudadana con una diferencia "
-         "de −1,6 % a −5,3 % por año.", 9, INK, False),
-        ("Población: la suma de provincias, departamentos y país cuadra en cada año; la de distritos queda corta desde "
-         "2020 y se ajustó al total provincial.", 9, INK, False),
-        ("Calidad: 40 reglas en seis dimensiones, 19 problemas documentados y ninguna denuncia excluida (7 359 931 en "
-         "el archivo y en el modelo).", 9, INK, False),
-        (f"Cada medida del tablero se comparó con el mismo cálculo en Python: {num(CHECKS)} comparaciones, diferencia máxima 3,9 × 10⁻¹⁵.", 9, INK, False),
-        ("Detalle y código: github.com/MartinZapanaBerrospi/sidpol-denuncias-analytics", 9, ACCENT, False),
-    ], background=True),
-    textbox("limites", 856, 88, 400, 440, [
-        ("Límites", 11, INK, True),
-        ("Una denuncia no es un delito: mezcla cuánto delito hay, cuánto se denuncia y cómo se registra.", 9, INK, False),
-        ("«Otros» es el 36 % de las denuncias y la fuente no lo desglosa. No hay homicidios en este conjunto.", 9, INK, False),
-        ("19 saltos de serie en cuatro modalidades: las alzas y bajas grandes (robo, estafa, extorsión) pueden "
-         "ser cambios de registro.", 9, INK, False),
-        ("La cobertura del sistema creció: de 1 518 distritos con denuncias en 2018 a 1 758 en 2025.", 9, INK, False),
-        ("La población es la residente y las denuncias se registran donde se presentan: las tasas de distritos "
-         "comerciales o de paso no son comparables.", 9, INK, False),
-        ("36 distritos del padrón no tienen ninguna denuncia: las tasas de departamentos como Huancavelica pueden "
-         "estar hasta 4,4 % más altas.", 9, INK, False),
-        ("Análisis descriptivo: dice qué pasó y cuánto, no por qué.", 9, INK, False),
-        ("Los datos son estadísticas agregadas por distrito y mes: no hay personas identificables.", 9, INK, False),
+p2_saltos = {"name": "p2_saltos", "displayName": "6. Saltos (detalle)", "hidden": True, "visuals": [
+    title(f"{n('saltos_total')} saltos de registro en cuatro modalidades: el robo cae con {n('saltos_robo')}"),
+    back_button(),
+    chart("barras_saltos", "clusteredBarChart", 24, 72, 480, 568, "Saltos de más de 20 % de un mes a otro, por modalidad",
+          column("dim_modalidad", "modalidad", "Modalidad", active=True), [measure("Saltos de serie", "Saltos")],
+          sort=sort_by(measure("Saltos de serie")), labels=True, value_axis=False, fill=ACCENT),
+    table("tabla_saltos", 520, 72, 736, 568, "Cada salto (elija una modalidad a la izquierda)", [
+        column("dim_fecha", "mes_inicio", "Mes"),
+        column("dim_modalidad", "modalidad", "Modalidad"),
+        measure("Variación del salto", "Cambio frente al mes anterior"),
+        measure("Denuncias en el mes del salto", "Denuncias del mes"),
+    ], sort=sort_by(column("dim_fecha", "mes_inicio"), "Ascending"), widths=[130, 220, 170, 150],
+          cell_formats={"_Medidas.Variación del salto": {"fontColor": color(BAD)}}),
+    action("no citar un alza o una baja de estas modalidades sin revisar si cae en un mes con salto."),
+    footer(),
+]}
+
+p6 = {"name": "p6_calendario", "displayName": "7. Calendario (detalle)", "hidden": True, "visuals": [
+    title(f"No hay estacionalidad: cada mes tiene entre {p('estacional_min')} y {p('estacional_max')} del año",
+          width=900),
+    modality_slicer(940),
+    back_button(),
+    chart("columnas_indice", "clusteredColumnChart", 24, 72, 608, 568,
+          "Parte del año que cae en cada mes (promedio 2018–2025, sin 2020)",
+          column("dim_fecha", "mes_nombre", "Mes", active=True), [measure("Índice estacional", "% del año")],
+          labels=True, value_axis=False, fill=ACCENT,
+          extra=reference_line("y1", f("estacional_parejo"), "Año parejo")),
+    chart("lineas_denuncias", "lineChart", 648, 72, 608, 568, "Denuncias por mes, cada año: la caída es abril de 2020",
+          column("dim_fecha", "mes_nombre", "Mes", active=True), [DEN], series=column("dim_fecha", "anio", "Año"),
+          legend=True),
+    action("planificar sin temporada alta; la pandemia fue la única ruptura y en 2022 ya se había recuperado."),
+    footer(),
+]}
+
+p7 = {"name": "p7_notas", "displayName": "8. Sobre los datos", "hidden": True, "visuals": [
+    title("Sobre los datos"),
+    back_button(),
+    textbox("sobre_los_datos", 24, 72, 820, 568, [
+        ("Fuente", 12, INK, True),
+        ("Ministerio del Interior, en datosabiertos.gob.pe: denuncias policiales del SIDPOL, violencia contra la mujer e "
+         "indicadores de seguridad ciudadana (de ahí sale la población).", 11, INK, False),
+        ("", 6, INK, False),
+        ("Fecha de corte", 12, INK, True),
+        (f"Denuncias registradas de enero de 2018 a julio de 2026 ({num(f('denuncias_total'))}). 2026 está incompleto: "
+         "se compara enero–julio con enero–julio y su tasa se anualiza.", 11, INK, False),
+        ("", 6, INK, False),
+        ("Tres advertencias", 12, INK, True),
+        ("1. Una denuncia no es un delito: mezcla cuánto delito hay, cuánto se denuncia y qué tan fácil es denunciar.",
+         11, INK, False),
+        (f"2. «Otros» es el {p('pct_otros', 0)} de las denuncias y la fuente no lo desglosa; hay {n('saltos_total')} "
+         "saltos de registro, así que las alzas y bajas grandes pueden ser cambios de registro.", 11, INK, False),
+        ("3. Las tasas usan la población residente y la denuncia se registra donde se presenta: los distritos "
+         "comerciales o de paso tienen tasas altas sin ser más peligrosos.", 11, INK, False),
+        ("", 6, INK, False),
+        ("Nivel de alerta", 12, INK, True),
+        ("Compara los últimos 12 meses con los 12 anteriores de cada distrito y modalidad, descuenta lo que cambió el país "
+         "y mide cuántas desviaciones se aparta del resto. 3 o más es alerta.", 11, INK, False),
+        ("", 6, INK, False),
+        ("Validaciones, método y código: github.com/MartinZapanaBerrospi/sidpol-denuncias-analytics", 11, ACCENT, False),
     ], background=True),
     footer(),
 ]}
 
-PAGES = [p1, p2, p3, p4, p5, p6, p7]
+PAGES = [p1, p2, p3, p5, p4, p2_saltos, p6, p7]

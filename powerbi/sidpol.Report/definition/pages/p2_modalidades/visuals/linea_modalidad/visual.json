@@ -3,11 +3,11 @@
   "name": "linea_modalidad",
   "position": {
     "x": 24,
-    "y": 396,
-    "z": 2000,
-    "height": 286,
-    "width": 776,
-    "tabOrder": 2000
+    "y": 438,
+    "z": 4000,
+    "height": 202,
+    "width": 1232,
+    "tabOrder": 4000
   },
   "visual": {
     "visualType": "lineChart",
@@ -178,6 +178,26 @@
             }
           }
         }
+      ],
+      "lineStyles": [
+        {
+          "properties": {
+            "lineChartType": {
+              "expr": {
+                "Literal": {
+                  "Value": "'linear'"
+                }
+              }
+            },
+            "strokeWidth": {
+              "expr": {
+                "Literal": {
+                  "Value": "2D"
+                }
+              }
+            }
+          }
+        }
       ]
     },
     "visualContainerObjects": {
@@ -264,7 +284,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Denuncias por mes (todas, o la modalidad elegida arriba)'"
+                  "Value": "'Denuncias por mes de la modalidad elegida (sin elegir: todas)'"
                 }
               }
             },

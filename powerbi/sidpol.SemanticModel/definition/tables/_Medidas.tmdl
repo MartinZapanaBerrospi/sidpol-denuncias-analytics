@@ -186,16 +186,16 @@ table _Medidas
 		displayFolder: 4. Alertas
 		lineageTag: 670e47e8-7f07-5d58-9bd1-71a89ed71f5b
 
-	/// Marca la fila como En alerta cuando el puntaje z es 3 o más.
+	/// Marca la fila como En alerta cuando el nivel de alerta es 3 o más.
 	measure 'Estado de alerta' = IF ( [Distritos en alerta] > 0, "En alerta", "Normal" )
 		displayFolder: 4. Alertas
 		lineageTag: f0ed55a0-48ce-5da6-a010-1b50ade9ad69
 
-	/// Cuántas desviaciones robustas se aparta el distrito del cambio típico de su modalidad (3 o más = alerta).
-	measure 'Puntaje z' = MAX ( fact_alerta_distrito[z] )
+	/// Puntaje z robusto: cuántas desviaciones se aparta el cambio del distrito del cambio típico de su modalidad (3 o más = alerta).
+	measure 'Nivel de alerta' = MAX ( fact_alerta_distrito[z] )
 		formatString: 0.0
 		displayFolder: 4. Alertas
-		lineageTag: 67b68f19-ad9a-523c-bb98-bbb8ac3f7c1a
+		lineageTag: 485980f7-1631-5fab-badf-978bd3f55436
 
 	/// Parte de las denuncias del año que cae en el mes. Solo tiene sentido en años completos.
 	measure 'Participación del mes en el año' = DIVIDE ( [Denuncias], CALCULATE ( [Denuncias], ALLEXCEPT ( dim_fecha, dim_fecha[anio] ) ) )
@@ -242,6 +242,181 @@ table _Medidas
 		formatString: #,##0
 		displayFolder: 6. Calidad de datos
 		lineageTag: 0d2c4911-68cd-5788-9f3b-34361ac69bb2
+
+	/// Denuncias de 2025, el último año completo. No depende del segmentador de año.
+	measure 'Denuncias último año completo' = CALCULATE ( [Denuncias], REMOVEFILTERS ( dim_fecha ), dim_fecha[anio] = 2025 )
+		formatString: #,##0
+		displayFolder: 8. Tablero
+		lineageTag: 5c0b01e3-eccb-5c54-b397-f7eae4be74db
+
+	/// Año completo (hasta 2025) con más denuncias en el contexto de modalidad y territorio.
+	measure 'Año pico' =
+			VAR t = ADDCOLUMNS ( FILTER ( ALL ( dim_fecha[anio] ), dim_fecha[anio] <= 2025 ), "@d", CALCULATE ( [Denuncias] ) )
+			RETURN
+			    MAXX ( TOPN ( 1, t, [@d], DESC ), dim_fecha[anio] )
+		formatString: 0
+		displayFolder: 8. Tablero
+		lineageTag: 7107e318-4c61-5221-9cec-0206d295cd63
+
+	/// Texto de la tarjeta: variación de 2025 frente al año con más denuncias.
+	measure 'Comparación con el año pico' =
+			VAR t = ADDCOLUMNS ( FILTER ( ALL ( dim_fecha[anio] ), dim_fecha[anio] <= 2025 ), "@d", CALCULATE ( [Denuncias] ) )
+			VAR pico = MAXX ( TOPN ( 1, t, [@d], DESC ), dim_fecha[anio] )
+			VAR a = [Denuncias último año completo]
+			VAR b = CALCULATE ( [Denuncias], REMOVEFILTERS ( dim_fecha ), dim_fecha[anio] = pico )
+			VAR v = DIVIDE ( a - b, b )
+			RETURN
+			    IF ( v < 0, "▼ ", "▲ " ) & SUBSTITUTE ( FORMAT ( ABS ( v ) * 100, "0.0" ), ".", "," ) & " %" & " vs " & pico & ", el máximo"
+		displayFolder: 8. Tablero
+		lineageTag: edba1f8c-8be9-5e0a-985c-1b6279694786
+
+	/// Verde si las denuncias bajaron frente al año pico; rojo si subieron.
+	measure 'Color comparación con el año pico' =
+			VAR t = ADDCOLUMNS ( FILTER ( ALL ( dim_fecha[anio] ), dim_fecha[anio] <= 2025 ), "@d", CALCULATE ( [Denuncias] ) )
+			VAR pico = MAXX ( TOPN ( 1, t, [@d], DESC ), dim_fecha[anio] )
+			VAR a = [Denuncias último año completo]
+			VAR b = CALCULATE ( [Denuncias], REMOVEFILTERS ( dim_fecha ), dim_fecha[anio] = pico )
+			VAR v = DIVIDE ( a - b, b )
+			RETURN
+			    IF ( v < 0, "#2a7d4f", "#b8433a" )
+		displayFolder: 8. Tablero
+		lineageTag: 3e7e8a84-883f-51c6-80b9-5dfcbaffd766
+
+	/// Denuncias de extorsión en 2025.
+	measure 'Extorsión último año completo' = CALCULATE ( [Denuncias último año completo], dim_modalidad[modalidad] = "Extorsión" )
+		formatString: #,##0
+		displayFolder: 8. Tablero
+		lineageTag: f41eb577-699b-5bb7-8ad1-433c8cb02071
+
+	/// Texto de la tarjeta: cuántas veces las denuncias de extorsión de 2025 son las de 2018.
+	measure 'Comparación de la extorsión' =
+			VAR a = [Extorsión último año completo]
+			VAR b = CALCULATE ( [Denuncias], REMOVEFILTERS ( dim_fecha ), dim_fecha[anio] = 2018, dim_modalidad[modalidad] = "Extorsión" )
+			RETURN
+			    IF ( a - b < 0, "▼ ", "▲ " ) & SUBSTITUTE ( FORMAT ( DIVIDE ( a, b ), "0.0" ), ".", "," ) & " veces lo de 2018"
+		displayFolder: 8. Tablero
+		lineageTag: 2b2e0592-fb97-57ed-8631-99a6306c2214
+
+	/// Rojo si la extorsión creció.
+	measure 'Color comparación de la extorsión' =
+			VAR a = [Extorsión último año completo]
+			VAR b = CALCULATE ( [Denuncias], REMOVEFILTERS ( dim_fecha ), dim_fecha[anio] = 2018, dim_modalidad[modalidad] = "Extorsión" )
+			RETURN
+			    IF ( a > b, "#b8433a", "#2a7d4f" )
+		displayFolder: 8. Tablero
+		lineageTag: 35a7e725-acd4-5be5-bbd3-c50e4883346d
+
+	/// Denuncias de enero a julio de 2026, el año en curso.
+	measure 'Denuncias del último periodo' = CALCULATE ( [Denuncias ene–jul], REMOVEFILTERS ( dim_fecha ), dim_fecha[anio] = 2026 )
+		formatString: #,##0
+		displayFolder: 8. Tablero
+		lineageTag: 529a44da-519f-518d-bbea-2b170b39534b
+
+	/// Texto de la tarjeta: variación frente al mismo periodo del año anterior.
+	measure 'Comparación del último periodo' =
+			VAR v = [Var. último periodo vs año anterior]
+			RETURN
+			    IF ( v < 0, "▼ ", "▲ " ) & SUBSTITUTE ( FORMAT ( ABS ( v ) * 100, "0.0" ), ".", "," ) & " %" & " vs enero–julio de 2025"
+		displayFolder: 8. Tablero
+		lineageTag: ff0124b6-dd22-51b4-a2b5-a60ed4ede6cd
+
+	/// Verde si las denuncias bajaron frente al mismo periodo del año anterior.
+	measure 'Color comparación del último periodo' = IF ( [Var. último periodo vs año anterior] < 0, "#2a7d4f", "#b8433a" )
+		displayFolder: 8. Tablero
+		lineageTag: 018d983d-f457-558c-9d7f-869bf104c620
+
+	/// Texto de la tarjeta de alertas.
+	measure 'Comparación de las alertas' = "de " & SUBSTITUTE ( SUBSTITUTE ( FORMAT ( [Combinaciones evaluadas], "#,##0" ), ",", " " ), ".", " " ) & " evaluadas"
+		displayFolder: 8. Tablero
+		lineageTag: 26a76814-ec3e-54cc-9fc7-30f03f734fb0
+
+	/// Variación de 2025 frente al año con más denuncias del país, para cada modalidad.
+	measure 'Cambio desde el año pico' =
+			VAR pico = CALCULATE ( [Año pico], REMOVEFILTERS ( dim_modalidad ) )
+			VAR b = CALCULATE ( [Denuncias], REMOVEFILTERS ( dim_fecha ), dim_fecha[anio] = pico )
+			RETURN
+			    DIVIDE ( [Denuncias último año completo] - b, b )
+		formatString: +0%;-0%;0%
+		displayFolder: 8. Tablero
+		lineageTag: 050289d3-0d2e-5bfd-ad23-1e462b31eb42
+
+	/// Rojo para las modalidades que crecieron desde el año pico.
+	measure 'Color del cambio desde el año pico' = IF ( [Cambio desde el año pico] > 0, "#b8433a", "#a9bccf" )
+		displayFolder: 8. Tablero
+		lineageTag: 16616652-8c60-51a6-b524-4958e1299f98
+
+	/// Resalta el año con más denuncias en el gráfico por año.
+	measure 'Color del año pico' =
+			VAR t = ADDCOLUMNS ( FILTER ( ALL ( dim_fecha[anio] ), dim_fecha[anio] <= 2025 ), "@d", CALCULATE ( [Denuncias] ) )
+			VAR pico = MAXX ( TOPN ( 1, t, [@d], DESC ), dim_fecha[anio] )
+			RETURN
+			    IF ( SELECTEDVALUE ( dim_fecha[anio] ) = pico, "#1f5f99", "#a9bccf" )
+		displayFolder: 8. Tablero
+		lineageTag: 0a7c02e8-c195-5cc4-925d-3b3cf27461b5
+
+	/// Denuncias del año entre las del año más alto de la misma modalidad: colorea el mapa de calor por fila, así se ve qué modalidades crecen y cuáles caen aunque sus tamaños sean muy distintos.
+	measure 'Intensidad de la modalidad' = DIVIDE ( [Denuncias], MAXX ( ALLSELECTED ( dim_fecha[anio] ), CALCULATE ( [Denuncias] ) ) )
+		formatString: 0%
+		displayFolder: 8. Tablero
+		lineageTag: 97c5c1eb-ebc2-53c3-9289-aa7a737eca20
+
+	/// Resalta los territorios con una tasa mayor que la nacional.
+	measure 'Color tasa frente a la nacional' = IF ( [Tasa por 100 mil (anual)] > [Tasa nacional], "#1f5f99", "#a9bccf" )
+		displayFolder: 8. Tablero
+		lineageTag: edf00831-0cf7-550a-b2fc-966c10674c50
+
+	/// Departamentos (Lima partida en dos) cuya tasa supera la nacional en el periodo elegido.
+	measure 'Departamentos sobre la tasa nacional' =
+			VAR nacional = [Tasa nacional]
+			RETURN
+			    COUNTROWS ( FILTER ( VALUES ( dim_distrito[departamento] ), [Tasa por 100 mil (anual)] > nacional ) ) + 0
+		formatString: #,##0
+		displayFolder: 8. Tablero
+		lineageTag: 38f005a0-9744-547d-94f0-21295e4fb1ae
+
+	/// Texto de la tarjeta de departamentos.
+	measure 'Comparación de departamentos' = "de " & COUNTROWS ( VALUES ( dim_distrito[departamento] ) ) & " departamentos"
+		displayFolder: 8. Tablero
+		lineageTag: 9dc94ec0-f59e-560a-a0fa-61020b49978d
+
+	/// Variación de la tasa por 100 mil frente al año anterior. Solo con un año elegido.
+	measure 'Var. tasa vs año anterior' =
+			VAR y = MAX ( dim_fecha[anio] )
+			VAR a = [Tasa por 100 mil (anual)]
+			VAR b = CALCULATE ( [Tasa por 100 mil (anual)], REMOVEFILTERS ( dim_fecha ), dim_fecha[anio] = y - 1 )
+			VAR v = IF ( HASONEVALUE ( dim_fecha[anio] ) && NOT ISBLANK ( b ), DIVIDE ( a - b, b ) )
+			RETURN
+			    v
+		formatString: +0.0%;-0.0%;0.0%
+		displayFolder: 8. Tablero
+		lineageTag: 48a869d3-4198-5222-8708-a499ccddda7c
+
+	/// Texto de la tarjeta de tasa nacional.
+	measure 'Comparación de la tasa' =
+			VAR y = MAX ( dim_fecha[anio] )
+			VAR a = [Tasa por 100 mil (anual)]
+			VAR b = CALCULATE ( [Tasa por 100 mil (anual)], REMOVEFILTERS ( dim_fecha ), dim_fecha[anio] = y - 1 )
+			VAR v = IF ( HASONEVALUE ( dim_fecha[anio] ) && NOT ISBLANK ( b ), DIVIDE ( a - b, b ) )
+			RETURN
+			    IF ( ISBLANK ( v ), "Elija un año para comparar", IF ( v < 0, "▼ ", "▲ " ) & SUBSTITUTE ( FORMAT ( ABS ( v ) * 100, "0.0" ), ".", "," ) & " %" & " vs " & ( y - 1 ) )
+		displayFolder: 8. Tablero
+		lineageTag: 2c06a4bb-7375-5b4f-920e-545e3db9e692
+
+	/// Verde si la tasa bajó frente al año anterior.
+	measure 'Color comparación de la tasa' =
+			VAR y = MAX ( dim_fecha[anio] )
+			VAR a = [Tasa por 100 mil (anual)]
+			VAR b = CALCULATE ( [Tasa por 100 mil (anual)], REMOVEFILTERS ( dim_fecha ), dim_fecha[anio] = y - 1 )
+			VAR v = IF ( HASONEVALUE ( dim_fecha[anio] ) && NOT ISBLANK ( b ), DIVIDE ( a - b, b ) )
+			RETURN
+			    IF ( ISBLANK ( v ), "#4a5058", IF ( v < 0, "#2a7d4f", "#b8433a" ) )
+		displayFolder: 8. Tablero
+		lineageTag: 11043aad-6b9b-5140-91da-59009bd55024
+
+	/// Rojo para los casos en alerta.
+	measure 'Color del nivel de alerta' = IF ( [Nivel de alerta] >= 3, "#b8433a", "#4a5058" )
+		displayFolder: 8. Tablero
+		lineageTag: 64982c89-9dde-5d87-994a-17efc3d95b00
 
 	/// Último mes con datos.
 	measure 'Corte de datos' =

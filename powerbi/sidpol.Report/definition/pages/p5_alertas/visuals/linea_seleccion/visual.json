@@ -2,12 +2,12 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.12.0/schema.json",
   "name": "linea_seleccion",
   "position": {
-    "x": 848,
-    "y": 88,
-    "z": 6000,
-    "height": 300,
-    "width": 408,
-    "tabOrder": 6000
+    "x": 24,
+    "y": 354,
+    "z": 5000,
+    "height": 286,
+    "width": 1232,
+    "tabOrder": 5000
   },
   "visual": {
     "visualType": "lineChart",
@@ -178,6 +178,26 @@
             }
           }
         }
+      ],
+      "lineStyles": [
+        {
+          "properties": {
+            "lineChartType": {
+              "expr": {
+                "Literal": {
+                  "Value": "'linear'"
+                }
+              }
+            },
+            "strokeWidth": {
+              "expr": {
+                "Literal": {
+                  "Value": "2D"
+                }
+              }
+            }
+          }
+        }
       ]
     },
     "visualContainerObjects": {
@@ -264,7 +284,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Denuncias por mes de la fila elegida (sin elegir: país)'"
+                  "Value": "'Denuncias por mes del caso elegido (sin elegir: todo el país)'"
                 }
               }
             },

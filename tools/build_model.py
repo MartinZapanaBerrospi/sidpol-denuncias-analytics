@@ -148,6 +148,119 @@ RELATIONSHIPS = [
 ]
 
 # ---------------------------------------------------------------------------------------------
+# Medidas del tablero (carpeta 8): indicadores que no dependen del segmentador de año, el texto
+# de comparación de cada tarjeta y los colores del formato condicional. Los números se escriben con
+# formato peruano (coma decimal y espacio de miles) sin depender de la cultura del equipo.
+# ---------------------------------------------------------------------------------------------
+
+GOOD, BAD, HIGHLIGHT, SOFT = "#2a7d4f", "#b8433a", "#1f5f99", "#a9bccf"
+FIRST_YEAR = config.START[0]
+
+
+def pct_text(value: str) -> str:
+    """DAX: valor absoluto de una variación como '14,3 %'."""
+    return f'SUBSTITUTE ( FORMAT ( ABS ( {value} ) * 100, "0.0" ), ".", "," ) & " %"'
+
+
+def int_text(value: str) -> str:
+    """DAX: entero con espacio de miles, '1 526'."""
+    return f'SUBSTITUTE ( SUBSTITUTE ( FORMAT ( {value}, "#,##0" ), ",", " " ), ".", " " )'
+
+
+def arrow(value: str) -> str:
+    return f'IF ( {value} < 0, "▼ ", "▲ " )'
+
+
+PEAK = (f"VAR t = ADDCOLUMNS ( FILTER ( ALL ( dim_fecha[anio] ), dim_fecha[anio] <= {LAST_FULL_YEAR} ), "
+        "\"@d\", CALCULATE ( [Denuncias] ) )\n")
+VS_PEAK = (PEAK + "VAR pico = MAXX ( TOPN ( 1, t, [@d], DESC ), dim_fecha[anio] )\n"
+           "VAR a = [Denuncias último año completo]\n"
+           "VAR b = CALCULATE ( [Denuncias], REMOVEFILTERS ( dim_fecha ), dim_fecha[anio] = pico )\n"
+           "VAR v = DIVIDE ( a - b, b )\n")
+EXTORTION = ("VAR a = [Extorsión último año completo]\n"
+             f"VAR b = CALCULATE ( [Denuncias], REMOVEFILTERS ( dim_fecha ), dim_fecha[anio] = {FIRST_YEAR}, "
+             "dim_modalidad[modalidad] = \"Extorsión\" )\n")
+RATE_VS_PREVIOUS = ("VAR y = MAX ( dim_fecha[anio] )\n"
+                    "VAR a = [Tasa por 100 mil (anual)]\n"
+                    "VAR b = CALCULATE ( [Tasa por 100 mil (anual)], REMOVEFILTERS ( dim_fecha ), dim_fecha[anio] = y - 1 )\n"
+                    "VAR v = IF ( HASONEVALUE ( dim_fecha[anio] ) && NOT ISBLANK ( b ), DIVIDE ( a - b, b ) )\n")
+LAST_PERIOD = f"enero–{MONTHS_ES[CUTOFF_MONTH - 1]} de {config.END[0] - 1}"
+
+DASHBOARD = [
+    ("8. Tablero", "Denuncias último año completo",
+     f"CALCULATE ( [Denuncias], REMOVEFILTERS ( dim_fecha ), dim_fecha[anio] = {LAST_FULL_YEAR} )", "#,##0",
+     f"Denuncias de {LAST_FULL_YEAR}, el último año completo. No depende del segmentador de año."),
+    ("8. Tablero", "Año pico",
+     PEAK + "RETURN\n    MAXX ( TOPN ( 1, t, [@d], DESC ), dim_fecha[anio] )", "0",
+     f"Año completo (hasta {LAST_FULL_YEAR}) con más denuncias en el contexto de modalidad y territorio."),
+    ("8. Tablero", "Comparación con el año pico",
+     VS_PEAK + "RETURN\n    " + arrow("v") + " & " + pct_text("v") + " & \" vs \" & pico & \", el máximo\"", None,
+     f"Texto de la tarjeta: variación de {LAST_FULL_YEAR} frente al año con más denuncias."),
+    ("8. Tablero", "Color comparación con el año pico",
+     VS_PEAK + f"RETURN\n    IF ( v < 0, \"{GOOD}\", \"{BAD}\" )", None,
+     "Verde si las denuncias bajaron frente al año pico; rojo si subieron."),
+    ("8. Tablero", "Extorsión último año completo",
+     "CALCULATE ( [Denuncias último año completo], dim_modalidad[modalidad] = \"Extorsión\" )", "#,##0",
+     f"Denuncias de extorsión en {LAST_FULL_YEAR}."),
+    ("8. Tablero", "Comparación de la extorsión",
+     EXTORTION + "RETURN\n    " + arrow("a - b") + " & SUBSTITUTE ( FORMAT ( DIVIDE ( a, b ), \"0.0\" ), \".\", \",\" ) & "
+     f"\" veces lo de {FIRST_YEAR}\"", None,
+     f"Texto de la tarjeta: cuántas veces las denuncias de extorsión de {LAST_FULL_YEAR} son las de {FIRST_YEAR}."),
+    ("8. Tablero", "Color comparación de la extorsión",
+     EXTORTION + f"RETURN\n    IF ( a > b, \"{BAD}\", \"{GOOD}\" )", None, "Rojo si la extorsión creció."),
+    ("8. Tablero", "Denuncias del último periodo",
+     f"CALCULATE ( [Denuncias ene–jul], REMOVEFILTERS ( dim_fecha ), dim_fecha[anio] = {config.END[0]} )", "#,##0",
+     f"Denuncias de enero a {MONTHS_ES[CUTOFF_MONTH - 1]} de {config.END[0]}, el año en curso."),
+    ("8. Tablero", "Comparación del último periodo",
+     "VAR v = [Var. último periodo vs año anterior]\nRETURN\n    " + arrow("v") + " & " + pct_text("v")
+     + f" & \" vs {LAST_PERIOD}\"", None, "Texto de la tarjeta: variación frente al mismo periodo del año anterior."),
+    ("8. Tablero", "Color comparación del último periodo",
+     f"IF ( [Var. último periodo vs año anterior] < 0, \"{GOOD}\", \"{BAD}\" )", None,
+     "Verde si las denuncias bajaron frente al mismo periodo del año anterior."),
+    ("8. Tablero", "Comparación de las alertas",
+     "\"de \" & " + int_text("[Combinaciones evaluadas]") + " & \" evaluadas\"", None,
+     "Texto de la tarjeta de alertas."),
+    ("8. Tablero", "Cambio desde el año pico",
+     "VAR pico = CALCULATE ( [Año pico], REMOVEFILTERS ( dim_modalidad ) )\n"
+     "VAR b = CALCULATE ( [Denuncias], REMOVEFILTERS ( dim_fecha ), dim_fecha[anio] = pico )\n"
+     "RETURN\n    DIVIDE ( [Denuncias último año completo] - b, b )", "+0%;-0%;0%",
+     f"Variación de {LAST_FULL_YEAR} frente al año con más denuncias del país, para cada modalidad."),
+    ("8. Tablero", "Color del cambio desde el año pico",
+     f"IF ( [Cambio desde el año pico] > 0, \"{BAD}\", \"{SOFT}\" )", None,
+     "Rojo para las modalidades que crecieron desde el año pico."),
+    ("8. Tablero", "Color del año pico",
+     PEAK + "VAR pico = MAXX ( TOPN ( 1, t, [@d], DESC ), dim_fecha[anio] )\nRETURN\n"
+     f"    IF ( SELECTEDVALUE ( dim_fecha[anio] ) = pico, \"{HIGHLIGHT}\", \"{SOFT}\" )", None,
+     "Resalta el año con más denuncias en el gráfico por año."),
+    ("8. Tablero", "Intensidad de la modalidad",
+     "DIVIDE ( [Denuncias], MAXX ( ALLSELECTED ( dim_fecha[anio] ), CALCULATE ( [Denuncias] ) ) )", "0%",
+     "Denuncias del año entre las del año más alto de la misma modalidad: colorea el mapa de calor por fila, "
+     "así se ve qué modalidades crecen y cuáles caen aunque sus tamaños sean muy distintos."),
+    ("8. Tablero", "Color tasa frente a la nacional",
+     f"IF ( [Tasa por 100 mil (anual)] > [Tasa nacional], \"{HIGHLIGHT}\", \"{SOFT}\" )", None,
+     "Resalta los territorios con una tasa mayor que la nacional."),
+    ("8. Tablero", "Departamentos sobre la tasa nacional",
+     "VAR nacional = [Tasa nacional]\nRETURN\n"
+     "    COUNTROWS ( FILTER ( VALUES ( dim_distrito[departamento] ), [Tasa por 100 mil (anual)] > nacional ) ) + 0",
+     "#,##0", "Departamentos (Lima partida en dos) cuya tasa supera la nacional en el periodo elegido."),
+    ("8. Tablero", "Comparación de departamentos",
+     "\"de \" & COUNTROWS ( VALUES ( dim_distrito[departamento] ) ) & \" departamentos\"", None,
+     "Texto de la tarjeta de departamentos."),
+    ("8. Tablero", "Var. tasa vs año anterior",
+     RATE_VS_PREVIOUS + "RETURN\n    v", "+0.0%;-0.0%;0.0%",
+     "Variación de la tasa por 100 mil frente al año anterior. Solo con un año elegido."),
+    ("8. Tablero", "Comparación de la tasa",
+     RATE_VS_PREVIOUS + "RETURN\n    IF ( ISBLANK ( v ), \"Elija un año para comparar\", "
+     + arrow("v") + " & " + pct_text("v") + " & \" vs \" & ( y - 1 ) )", None,
+     "Texto de la tarjeta de tasa nacional."),
+    ("8. Tablero", "Color comparación de la tasa",
+     RATE_VS_PREVIOUS + f"RETURN\n    IF ( ISBLANK ( v ), \"#4a5058\", IF ( v < 0, \"{GOOD}\", \"{BAD}\" ) )", None,
+     "Verde si la tasa bajó frente al año anterior."),
+    ("8. Tablero", "Color del nivel de alerta",
+     f"IF ( [Nivel de alerta] >= 3, \"{BAD}\", \"#4a5058\" )", None, "Rojo para los casos en alerta."),
+]
+
+# ---------------------------------------------------------------------------------------------
 # Medidas: (carpeta, nombre, expresión DAX, formato, descripción)
 # ---------------------------------------------------------------------------------------------
 
@@ -249,9 +362,10 @@ MEASURES = [
      "+0.0%;-0.0%;0.0%", "Variación nacional de la modalidad en la misma ventana: lo que cambió el sistema entero."),
     ("4. Alertas", "Estado de alerta",
      "IF ( [Distritos en alerta] > 0, \"En alerta\", \"Normal\" )", None,
-     "Marca la fila como En alerta cuando el puntaje z es 3 o más."),
-    ("4. Alertas", "Puntaje z", "MAX ( fact_alerta_distrito[z] )", "0.0",
-     "Cuántas desviaciones robustas se aparta el distrito del cambio típico de su modalidad (3 o más = alerta)."),
+     "Marca la fila como En alerta cuando el nivel de alerta es 3 o más."),
+    ("4. Alertas", "Nivel de alerta", "MAX ( fact_alerta_distrito[z] )", "0.0",
+     "Puntaje z robusto: cuántas desviaciones se aparta el cambio del distrito del cambio típico de su modalidad "
+     "(3 o más = alerta)."),
 
     # 5. Calendario (P5)
     ("5. Calendario", "Participación del mes en el año",
@@ -276,6 +390,9 @@ MEASURES = [
     ("6. Calidad de datos", "Denuncias en celdas atípicas",
      "CALCULATE ( [Denuncias], fact_denuncia[celda_atipica] = 1 )", "#,##0",
      "Denuncias en celdas mes–distrito–modalidad marcadas como atípicas en la Fase 2 (no se excluyen)."),
+
+    # 8. Tablero: indicadores fijos, textos de comparación y colores de formato condicional
+    *DASHBOARD,
 
     # 7. Textos para el tablero
     ("7. Textos", "Corte de datos",

@@ -2,11 +2,11 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.12.0/schema.json",
   "name": "segmentador_modalidad",
   "position": {
-    "x": 840,
-    "y": 12,
+    "x": 940,
+    "y": 6,
     "z": 1000,
-    "height": 64,
-    "width": 200,
+    "height": 58,
+    "width": 170,
     "tabOrder": 1000
   },
   "visual": {
@@ -81,7 +81,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Modalidad (vacío = todas)'"
+                  "Value": "'Modalidad'"
                 }
               }
             }

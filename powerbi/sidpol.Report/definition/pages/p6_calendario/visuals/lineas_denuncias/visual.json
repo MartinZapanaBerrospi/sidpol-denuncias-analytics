@@ -2,11 +2,11 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.12.0/schema.json",
   "name": "lineas_denuncias",
   "position": {
-    "x": 24,
-    "y": 384,
+    "x": 648,
+    "y": 72,
     "z": 4000,
-    "height": 298,
-    "width": 808,
+    "height": 568,
+    "width": 608,
     "tabOrder": 4000
   },
   "visual": {
@@ -197,6 +197,26 @@
             }
           }
         }
+      ],
+      "lineStyles": [
+        {
+          "properties": {
+            "lineChartType": {
+              "expr": {
+                "Literal": {
+                  "Value": "'linear'"
+                }
+              }
+            },
+            "strokeWidth": {
+              "expr": {
+                "Literal": {
+                  "Value": "2D"
+                }
+              }
+            }
+          }
+        }
       ]
     },
     "visualContainerObjects": {
@@ -283,7 +303,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Denuncias por mes y año: abril de 2020'"
+                  "Value": "'Denuncias por mes, cada año: la caída es abril de 2020'"
                 }
               }
             },

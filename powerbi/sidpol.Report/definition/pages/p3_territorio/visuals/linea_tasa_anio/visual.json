@@ -2,12 +2,12 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.12.0/schema.json",
   "name": "linea_tasa_anio",
   "position": {
-    "x": 600,
-    "y": 196,
-    "z": 7000,
-    "height": 250,
-    "width": 656,
-    "tabOrder": 7000
+    "x": 640,
+    "y": 224,
+    "z": 9000,
+    "height": 416,
+    "width": 616,
+    "tabOrder": 9000
   },
   "visual": {
     "visualType": "lineChart",
@@ -49,6 +49,39 @@
               "queryRef": "_Medidas.Tasa por 100 mil (anual)",
               "nativeQueryRef": "Tasa por 100 mil (anual)",
               "displayName": "Tasa por 100 mil"
+            }
+          ]
+        },
+        "Tooltips": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Medidas"
+                    }
+                  },
+                  "Property": "Denuncias"
+                }
+              },
+              "queryRef": "_Medidas.Denuncias",
+              "nativeQueryRef": "Denuncias"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Medidas"
+                    }
+                  },
+                  "Property": "Var. tasa vs año anterior"
+                }
+              },
+              "queryRef": "_Medidas.Var. tasa vs año anterior",
+              "nativeQueryRef": "Var. tasa vs año anterior",
+              "displayName": "Frente al año anterior"
             }
           ]
         }
@@ -145,6 +178,13 @@
                   "Value": "1D"
                 }
               }
+            },
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
             }
           }
         }
@@ -219,6 +259,26 @@
               "expr": {
                 "Literal": {
                   "Value": "1D"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "lineStyles": [
+        {
+          "properties": {
+            "lineChartType": {
+              "expr": {
+                "Literal": {
+                  "Value": "'linear'"
+                }
+              }
+            },
+            "strokeWidth": {
+              "expr": {
+                "Literal": {
+                  "Value": "2D"
                 }
               }
             }
@@ -310,7 +370,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Tasa por 100 mil en el tiempo (elija un departamento)'"
+                  "Value": "'Tasa por 100 mil por año (elija un departamento)'"
                 }
               }
             },
