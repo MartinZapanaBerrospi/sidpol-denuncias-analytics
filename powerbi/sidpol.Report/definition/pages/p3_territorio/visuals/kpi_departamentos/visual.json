@@ -170,7 +170,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Departamentos sobre la tasa nacional'"
+                  "Value": "'Sobre la tasa nacional (en azul)'"
                 }
               }
             },

@@ -3,9 +3,9 @@
   "name": "barras_departamento",
   "position": {
     "x": 24,
-    "y": 72,
+    "y": 64,
     "z": 4000,
-    "height": 568,
+    "height": 580,
     "width": 600,
     "tabOrder": 4000
   },
@@ -525,46 +525,7 @@
             "show": {
               "expr": {
                 "Literal": {
-                  "Value": "true"
-                }
-              }
-            },
-            "text": {
-              "expr": {
-                "Literal": {
-                  "Value": "'Denuncias por 100 mil habitantes (azul: sobre la tasa nacional)'"
-                }
-              }
-            },
-            "fontSize": {
-              "expr": {
-                "Literal": {
-                  "Value": "11D"
-                }
-              }
-            },
-            "fontColor": {
-              "solid": {
-                "color": {
-                  "expr": {
-                    "Literal": {
-                      "Value": "'#1b1f24'"
-                    }
-                  }
-                }
-              }
-            },
-            "bold": {
-              "expr": {
-                "Literal": {
                   "Value": "false"
-                }
-              }
-            },
-            "fontFamily": {
-              "expr": {
-                "Literal": {
-                  "Value": "'Segoe UI Semibold'"
                 }
               }
             }
